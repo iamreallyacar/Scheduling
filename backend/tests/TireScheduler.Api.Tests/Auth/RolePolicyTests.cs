@@ -27,6 +27,7 @@ public sealed class RolePolicyTests(SchedulerApiFixture api) : IClassFixture<Sch
         "POST /api/v1/auth/sign-in",
         $"GET {HealthEndpoints.LivePath}",
         $"GET {HealthEndpoints.ReadyPath}",
+        "GET /{*path}",
     ];
 
     [Fact]

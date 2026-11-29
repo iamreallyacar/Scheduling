@@ -34,6 +34,9 @@ Settings are read from environment variables (or `dotnet user-secrets` for the A
 | `Plant__TimeZone` | API | IANA time zone id of the plant, for example `Europe/Berlin`. Every calendar and every shown time uses it (A18). Required; startup stops with an error naming the setting or a value that is not an IANA id. Set to `Europe/Berlin` in `appsettings.Development.json` only |
 | `Scheduling__SearchHorizonDays` | API | How many days after its start the earliest-slot search and the whole-order proposal look for a slot (AC-123). Default 90 (`appsettings.json`); startup stops with an error naming it if it is not more than 0 |
 | `Security__CookiesRequireHttps` | API | `true` marks the session and anti-forgery cookies HTTPS-only. Default `true`; `false` only in `appsettings.Development.json`. Behind a proxy that ends HTTPS, the proxy must pass the original scheme on (`ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`) |
+| `ASPNETCORE_ENVIRONMENT` | API | `Production` on Render, which leaves the OpenAPI endpoint off and reads no development settings. Default `Production` |
+| `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | API | `true` behind Render, which ends HTTPS, so the app sees the original scheme from the proxy's headers |
+| `ASPNETCORE_HTTP_PORTS` | API | Port the container listens on. `10000` on Render, which passes the same value as `PORT` |
 | `PlantLoader__Email`, `PlantLoader__Password` | plant loader | Sign-in of the Admin the loader writes as. Required by the loader only; never put them in a committed file |
 | `PlantLoader__RequestTimeoutSeconds` | plant loader | Seconds one request to the API may take before the loader stops with an error (AC-226). Optional; default 300, a whole number above 0 |
 | `API_PROXY_TARGET` | frontend dev server | Address of the API for the `/api` proxy. Set in `frontend/.env.development` |

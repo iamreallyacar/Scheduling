@@ -30,6 +30,11 @@ builder.Services.AddQueries();
 WebApplication app = builder.Build();
 
 app.UseSchedulerErrorHandling();
+// The built SPA is public, so its files are served before the fallback policy asks for a session.
+// They are served before routing too: the static file middleware skips a path that matched an
+// endpoint, and the SPA's catch-all route matches every path.
+app.UseStaticFiles();
+app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgeryValidation();
@@ -48,8 +53,28 @@ api.MapSchedulingEndpoints();
 api.MapProgressEndpoints();
 api.MapQueriesEndpoints();
 
+// Client-side routes answer with the app shell; an unknown /api route stays 404 and never gets
+// the shell (DEC-71). Only reads are mapped, so a write to an unknown path stays 404 instead of
+// reaching the anti-forgery check, and the endpoint is anonymous, like the files it answers with.
+app.MapGet("/{*path}", ServeAppShellAsync)
+    .WithMetadata(new ExcludeFromDescriptionAttribute())
+    .AllowAnonymous();
+
 await app.RunStartupStepsAsync();
 await app.RunAsync();
+
+static Task ServeAppShellAsync(HttpContext context)
+{
+    if (context.Request.Path.StartsWithSegments("/api"))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return Task.CompletedTask;
+    }
+
+    IWebHostEnvironment environment = context.RequestServices.GetRequiredService<IWebHostEnvironment>();
+    context.Response.ContentType = "text/html; charset=utf-8";
+    return context.Response.SendFileAsync(Path.Combine(environment.WebRootPath, "index.html"));
+}
 
 // Makes the generated Program class visible to WebApplicationFactory in the API tests.
 public partial class Program;

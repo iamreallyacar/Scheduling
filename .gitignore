@@ -1,5 +1,6 @@
 # Local settings and secrets
 .env
+.env.live
 *.user
 
 # .NET build output

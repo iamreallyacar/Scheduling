@@ -1,0 +1,14 @@
+# The image is built from the repository root; keep sources and local output out of the context.
+
+.git
+.gitignore
+
+**/node_modules
+**/dist
+**/bin
+**/obj
+**/TestResults
+
+.env
+.env.*
+*.user

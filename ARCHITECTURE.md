@@ -249,6 +249,12 @@ flowchart LR
 - Rules: Design, Frontend rules.
 - Detail: screens in [wireframes.md](REQUIREMENTS/wireframes.md).
 
+### Hosting
+
+- Owner: the root `Dockerfile`, which the Render service builds and runs; Neon hosts the database.
+- Rules: one container serves the API and the built SPA from one origin, with the SPA files in `wwwroot`; the API applies its migrations at startup (DEC-24), so the service runs as one instance; TLS ends at Render, which passes the original scheme on through the forwarded headers.
+- Detail: the decision and its reasons in DEC-71; the settings in [GUIDE.md](GUIDE.md) section Configuration.
+
 ## Extending
 
 | Adding | Goes in |
