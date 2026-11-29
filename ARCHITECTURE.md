@@ -252,8 +252,9 @@ flowchart LR
 ### Hosting
 
 - Owner: the root `Dockerfile`, which the Render service builds and runs; Neon hosts the database.
-- Rules: one container serves the API and the built SPA from one origin, with the SPA files in `wwwroot`; the API applies its migrations at startup (DEC-24), so the service runs as one instance; TLS ends at Render, which passes the original scheme on through the forwarded headers.
-- Detail: the decision and its reasons in DEC-71; the settings in [GUIDE.md](GUIDE.md) section Configuration.
+- Rules: one container serves the API and the built SPA from one origin, with the SPA files in `wwwroot`; the API applies its migrations at startup (DEC-24), so exactly one instance runs, because two would apply them at the same time, and a separate migrate command is the change once more than one instance is needed (DEC-71); TLS ends at Render, which passes the original scheme on through the forwarded headers.
+- Free tier: the Render service sleeps after about 15 idle minutes and the Neon database after 5, so the first request after a pause waits for both; the free plans cap instance hours, storage and compute, so the live database holds demo data only.
+- Detail: the decision and its reasons in DEC-71; the settings in [GUIDE.md](GUIDE.md) section Configuration; the live address and the owner steps in [GUIDE.md](GUIDE.md) section "Live demo".
 
 ## Extending
 

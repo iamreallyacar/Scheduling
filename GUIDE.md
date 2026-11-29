@@ -57,6 +57,29 @@ dotnet run --project backend/src/TireScheduler.PlantLoader -- --preset plant --s
 - `--schedule` (no value): after loading, place every order in the live schedule with the as-soon-as-possible proposal, earliest due date first, from the start of the horizon (DEC-61). An order with no free slot stays unplaced and is named. With the default start, lots on days before today are planned too; give a later `--start` for a schedule that lies ahead.
 - The loader prints the seed, start date and counts, and with `--schedule` the placed lots and orders. Exit code 0 means loaded; 1 means the API rejected a request, did not answer in time or answered something that is not JSON, or the plant was not empty, with the reason printed; 2 means the command line or settings were wrong. A run that stopped halfway leaves the rows written so far, so start again on a new database.
 
+## Live demo
+
+- Address: https://tire-scheduler.onrender.com
+- Demo account: `admin@example.com` with the password `AVerySecurePassword_999`, an Admin on demo data only. Anyone with the address can change that data; the reset steps below restore the plant.
+- The free service sleeps when idle, so the first page after a pause takes up to a minute while Render starts the service and Neon wakes the database.
+
+The demo runs the setup DEC-71 describes: one Render Docker web service with a Neon PostgreSQL database, both in Singapore.
+
+### Live owner steps
+
+1. Neon: create a free project in Singapore with the default `neondb` database and role. Open Connect, turn connection pooling off, copy the direct connection string and convert it to the key/value form: `Host=...;Port=5432;Database=neondb;Username=neondb_owner;Password=...;SSL Mode=Require;Channel Binding=Require`.
+2. Render: create a free Docker web service from `iamreallyacar/Scheduling`, branch `main`, region Singapore, health check `/api/v1/health/live`, and the environment variables in section Configuration. The first deploy applies the migrations at startup (DEC-24) and then listens on port 10000.
+3. Seed: with the service live and the plant empty, export `PlantLoader__Email` and `PlantLoader__Password` as the first Admin and run from the repository root:
+
+   ```
+   dotnet run --project backend/src/TireScheduler.PlantLoader -- --api https://tire-scheduler.onrender.com --preset plant --seed 7 --start 2026-11-30 --schedule
+   ```
+
+   The arguments are in section "Load a generated plant". Keep the live values in the git-ignored `.env.live`.
+4. Reset: stop the Render service, run `DROP SCHEMA IF EXISTS auth, master_data, orders, scheduling, progress CASCADE;` in the Neon SQL editor, start the service (it applies the migrations again and creates the first Admin), then seed again. A new Neon database in the same project, with the connection string pointed at it, does the same.
+
+The platform checks `/api/v1/health/live`, which does not read the database, so a health probe does not keep Neon awake. Run `/api/v1/health/ready` by hand when the database connection is in doubt.
+
 ## Developer setup
 
 Follow User setup first. The checks to run after each kind of change are in CLAUDE.md, section VERIFICATION TOOLS.
