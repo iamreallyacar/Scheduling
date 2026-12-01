@@ -19,6 +19,7 @@ export default defineConfig(({ mode }) => {
       proxy: apiProxyTarget ? { '/api': { target: apiProxyTarget, changeOrigin: false } } : {},
     },
     test: {
+      include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts'],
       environment: 'jsdom',
       globals: true,
       setupFiles: ['./src/testSetup.ts'],

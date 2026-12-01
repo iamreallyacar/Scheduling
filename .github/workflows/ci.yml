@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - run: python3 scripts/check_docs.py
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+      - run: dotnet build backend
+      - run: dotnet test --solution backend/TireScheduler.slnx
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: scheduler
+          POSTGRES_USER: scheduler
+          POSTGRES_PASSWORD: scheduler
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U scheduler -d scheduler"
+          --health-interval 5s
+          --health-timeout 3s
+          --retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - run: |
+          dotnet publish backend/src/TireScheduler.Api/TireScheduler.Api.csproj -c Release -o /tmp/e2e-api
+          cp -r frontend/dist /tmp/e2e-api/wwwroot
+      - name: Start API and seed plant
+        env:
+          ConnectionStrings__Scheduler: Host=127.0.0.1;Port=5432;Database=scheduler;Username=scheduler;Password=scheduler
+          Security__CookiesRequireHttps: 'false'
+          Plant__TimeZone: Europe/Berlin
+          Auth__FirstAdmin__Email: admin@plant.test
+          Auth__FirstAdmin__Password: Admin-Pass-1!
+          ASPNETCORE_URLS: http://127.0.0.1:5050
+          PlantLoader__Email: admin@plant.test
+          PlantLoader__Password: Admin-Pass-1!
+        run: |
+          (
+            cd /tmp/e2e-api
+            exec dotnet TireScheduler.Api.dll >/tmp/e2e-api.log 2>&1
+          ) &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:5050/api/v1/health/ready >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:5050/api/v1/health/ready
+          dotnet run --project backend/src/TireScheduler.PlantLoader/TireScheduler.PlantLoader.csproj -- --preset small --seed 1 --api http://127.0.0.1:5050
+      - working-directory: frontend
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e

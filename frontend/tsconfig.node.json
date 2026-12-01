@@ -20,5 +20,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["vite.config.ts", "eslint.config.js", "openapi-ts.config.ts", "scripts"]
+  "include": ["vite.config.ts", "eslint.config.js", "openapi-ts.config.ts", "playwright.config.ts", "scripts", "e2e"]
 }

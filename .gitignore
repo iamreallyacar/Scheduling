@@ -12,6 +12,9 @@ TestResults/
 node_modules/
 dist/
 *.tsbuildinfo
+playwright-report/
+test-results/
+.playwright/
 
 # Editors
 .vs/

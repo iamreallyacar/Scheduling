@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   // src/api/generated is written by `npm run generate:api` and never edited by hand.
-  { ignores: ['dist', 'src/api/generated'] },
+  { ignores: ['dist', 'src/api/generated', 'playwright-report', 'test-results'] },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, ...tseslint.configs.strictTypeChecked, ...tseslint.configs.stylisticTypeChecked],
