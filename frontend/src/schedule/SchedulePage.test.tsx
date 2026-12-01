@@ -400,6 +400,56 @@ describe('schedule page', () => {
     expect(within(finder).queryByText(/^Suggested:/)).not.toBeInTheDocument();
   });
 
+  it('AC_241 pressing Find earliest slot again with the same inputs fetches a fresh answer even after editing and restoring a field', async () => {
+    let searchCalls = 0;
+    const answers = [
+      {
+        lotId: curingLot.id,
+        resource: { id: press2.id, name: press2.name },
+        plannedStart: '2026-11-17T07:00:00Z',
+        plannedEnd: '2026-11-18T03:30:00Z',
+      },
+      {
+        lotId: curingLot.id,
+        resource: { id: press2.id, name: press2.name },
+        plannedStart: '2026-11-17T08:00:00Z',
+        plannedEnd: '2026-11-18T04:30:00Z',
+      },
+      {
+        lotId: curingLot.id,
+        resource: { id: press2.id, name: press2.name },
+        plannedStart: '2026-11-17T09:00:00Z',
+        plannedEnd: '2026-11-18T05:30:00Z',
+      },
+    ];
+    stubPlannerApi(
+      () => [curingLot],
+      () => ({ status: 500 }),
+      () => ({ status: 200, body: answers[searchCalls++] }),
+    );
+    const user = userEvent.setup();
+    renderApp('/schedule');
+
+    await user.click(await screen.findByRole('button', { name: 'Place...' }));
+    const form = await screen.findByRole('form', { name: /^Place lot/ });
+    const finder = await within(form).findByRole('group', { name: 'Find earliest slot' });
+
+    await user.click(within(finder).getByRole('button', { name: 'Find earliest slot' }));
+    expect(await within(finder).findByText(/^Suggested: Press 2, 17 Nov 2026, 08:00/)).toBeInTheDocument();
+
+    // Edit and restore the field so search resets to null while the inputs match the first search.
+    const notBefore = within(finder).getByLabelText('Not before');
+    await user.type(notBefore, '2026-11-17T08:00');
+    await user.clear(notBefore);
+
+    await user.click(within(finder).getByRole('button', { name: 'Find earliest slot' }));
+    expect(await within(finder).findByText(/^Suggested: Press 2, 17 Nov 2026, 09:00/)).toBeInTheDocument();
+
+    await user.click(within(finder).getByRole('button', { name: 'Find earliest slot' }));
+    expect(await within(finder).findByText(/^Suggested: Press 2, 17 Nov 2026, 10:00/)).toBeInTheDocument();
+    expect(searchCalls).toBe(3);
+  });
+
   it('AC_198 a rejected search shows the problem and every broken rule, and the placement fields keep their values', async () => {
     let searchAnswer: FakeApiAnswer = problem(422, 'slot.none', 'No machine that was searched has a free slot for this lot within 90 days after the search start.');
     stubPlannerApi(

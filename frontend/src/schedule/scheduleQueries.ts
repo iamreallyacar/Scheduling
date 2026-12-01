@@ -20,11 +20,12 @@ export type EarliestSlotSearch = NonNullable<GetEarliestSlotData['query']>;
 // shows an old suggestion.
 export function useEarliestSlot(lotId: number, search: EarliestSlotSearch | null) {
   return useQuery({
-    queryKey: queryKeys.earliestSlot(SCHEDULE_VERSION, lotId, search ?? {}),
+    queryKey: queryKeys.earliestSlot(SCHEDULE_VERSION, lotId, search),
     queryFn: () => getEarliestSlot(SCHEDULE_VERSION, lotId, search ?? {}),
     enabled: search !== null,
-    staleTime: Infinity,
+    staleTime: 0,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     gcTime: 0,
   });
 }
