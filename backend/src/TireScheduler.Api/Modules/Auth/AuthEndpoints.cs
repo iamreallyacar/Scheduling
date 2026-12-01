@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
+using TireScheduler.Api.Database;
 using TireScheduler.Api.Errors;
 using TireScheduler.Api.Security;
 
@@ -42,9 +43,22 @@ internal static class AuthEndpoints
         return TypedResults.Ok(await DescribeAsync(user, principal, authorization));
     }
 
-    private static async Task<NoContent> SignOutAsync(HttpContext httpContext, UserManager<User> userManager)
+    private static async Task<NoContent> SignOutAsync(
+        HttpContext httpContext,
+        UserManager<User> userManager,
+        AuthDbContext context,
+        RequestTransaction requestTransaction,
+        CancellationToken cancellationToken)
     {
         User user = await FindSignedInUserAsync(httpContext.User, userManager);
+        // Lock the user row so a concurrent sign-in attempt cannot cause a concurrency failure (AC-238, DEC-68).
+        await using OpenTransaction transaction = await requestTransaction.BeginAsync(context, cancellationToken);
+        if (!await context.LockRowAsync<User>(user.Id, cancellationToken))
+        {
+            throw new InvalidOperationException($"The session passed validation but user {user.Id} does not exist.");
+        }
+
+        await context.Entry(user).ReloadAsync(cancellationToken);
         // A new security stamp ends every session of this user, also a copied cookie (AC-5, A21).
         IdentityResult result = await userManager.UpdateSecurityStampAsync(user);
         if (!result.Succeeded)
@@ -52,6 +66,7 @@ internal static class AuthEndpoints
             throw new InvalidOperationException($"Could not end the sessions of user {user.Id}: {result}");
         }
 
+        await transaction.CommitAsync(cancellationToken);
         await httpContext.SignOutAsync(SessionCookie.Scheme);
         return TypedResults.NoContent();
     }
