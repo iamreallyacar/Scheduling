@@ -155,4 +155,19 @@ describe('routing of a product', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('cycle through stages 1, 2');
   });
+
+  it('AC_239 shows stages-level validation errors under Stages alongside the problem detail', async () => {
+    stubRoutingApi(adminUser, threeStageRouting, () =>
+      problem(400, 'validation.failed', 'Some fields are missing or not valid.', {
+        stages: ['A routing may have at most 50 stages.'],
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/products/1/routing');
+
+    await user.click(await screen.findByRole('button', { name: 'Save routing' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Some fields are missing or not valid.');
+    expect(screen.getByText('A routing may have at most 50 stages.')).toBeInTheDocument();
+  });
 });

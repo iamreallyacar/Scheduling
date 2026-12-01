@@ -37,6 +37,7 @@ export function RoutingEditor({ productId, routing, resourceTypes }: RoutingEdit
     },
   });
   const problem = problemOf(saveMutation.error);
+  const stagesErrors = problem?.errors['stages'] ?? [];
 
   const edit = (changedDraft: RoutingDraft) => {
     // The answer to the last save no longer describes what is on screen.
@@ -65,6 +66,13 @@ export function RoutingEditor({ productId, routing, resourceTypes }: RoutingEdit
       {saveMutation.isSuccess && <p role="status">Routing saved.</p>}
 
       <h2>Stages</h2>
+      {stagesErrors.length > 0 && (
+        <ul className="field-errors">
+          {stagesErrors.map((message) => (
+            <li key={message}>{message}</li>
+          ))}
+        </ul>
+      )}
       {draft.stages.length === 0 && <p className="page-message">No stages yet.</p>}
       {draft.stages.map((stage, position) => {
         const stageName = `Stage ${String(position + 1)}`;
