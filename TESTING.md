@@ -12,7 +12,7 @@ How the project is tested. The commands to run are in CLAUDE.md, section VERIFIC
 | API | Auth and role policies, problem-details shape, rule violations returned as 422 with `rule` and `conflict` | `WebApplicationFactory` |
 | Architecture | Module dependency table in `ARCHITECTURE.md` section "Structure" holds between module namespaces; the engine project references no module; the generator core references only the engine, and neither the engine nor the API references it | NetArchTest |
 | Frontend | Components and forms (placement dialog, order form, ASAP proposal review); the plant clock conversion of typed times, with the DST cases of the engine (DEC-40); the endpoint generator in `frontend/scripts`, including a check that the committed endpoint functions match the OpenAPI document (DEC-37) | Vitest, Testing Library |
-| End to end | A few smoke flows only: sign in, create order, schedule it as soon as possible, see it on the timeline | Playwright, added with the first flow |
+| End to end | A few smoke flows only: sign in, create order, schedule it as soon as possible, see it on the timeline, record progress | Playwright (`frontend/e2e/smoke.spec.ts`), run in CI against the published API and PostgreSQL |
 
 ## Rules for tests
 
@@ -49,9 +49,26 @@ Frontend, in `frontend/src/testing`:
 
 ## Known gaps
 
-- No CI runs the checks yet; they are run by hand (CLAUDE.md, section VERIFICATION TOOLS).
-- Playwright comes with the first end-to-end flow.
 - The property tests run fixed seeds and do not shrink a failing case; a failure names the lot, the resource and the start, and the seed is in the test case (DEC-56).
+
+## Stress benchmark
+
+`F-NFR-5` (AC-242) is verified on the `stress` preset (seed 1, start 2026-11-16, 25 machines, 2 weeks, overloaded with 110 orders / 436+ placements) by `TireScheduler.Engine.Tests.StressPerformanceTests` (target under 100 ms) and `TireScheduler.Api.Tests.Scheduling.StressPerformanceTests` (target under 500 ms against PostgreSQL).
+
+Measured warm timings (2026-12-01):
+
+| Operation | Measured (ms) | Target (ms) |
+|---|---|---|
+| Engine `WorkingPeriods.Between` (2 weeks) | 0.16 | < 100 |
+| Engine `PlacementRules.FindConflicts` | 2.98 | < 100 |
+| Engine `EarliestSlot.Find` | 2.22 | < 100 |
+| Engine `ScheduleOrderAsap.Propose` | 12.49 | < 100 |
+| API `GET /versions/live/timeline` (2 weeks) | 114.51 | < 500 |
+| API `GET /versions/live/conflicts` | 54.02 | < 500 |
+| API `GET /versions/live/unscheduled-lots` | 33.00 | < 500 |
+| API `GET /versions/live/dashboard` | 146.47 | < 500 |
+| API `GET /versions/live/lots/{id}/earliest-slot` | 31.23 | < 500 |
+| API `POST /versions/live/orders/{id}/asap-proposal` | 112.12 | < 500 |
 
 ## Pitfalls
 
