@@ -3,7 +3,8 @@
 ## Project overview
 
 - Title: Tire Production Scheduler
-- Description: web application that lets production planners at a single-plant tire manufacturer build, check and maintain the production schedule in one place. Rebuild in progress; progress is in [TASKS.md](TASKS.md)
+- Description: web application that lets production planners at a single-plant tire manufacturer build, check and maintain the production schedule in one place. Version 1 is live; progress and upcoming work are in [TASKS.md](TASKS.md)
+- Live demo: https://tire-scheduler.onrender.com (demo account, cold-start notes and local setup in [GUIDE.md](GUIDE.md) section "Live demo")
 - Stack: .NET 10 (LTS) ASP.NET Core Web API, EF Core with PostgreSQL, React with TypeScript (DEC-20 in [REQUIREMENTS/decisions.md](REQUIREMENTS/decisions.md)), run as one Docker web service on Render with a Neon PostgreSQL database (DEC-71); see [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## Purpose

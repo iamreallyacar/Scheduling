@@ -1,6 +1,6 @@
 # Decisions
 
-Status values: Accepted (in force), Proposed (written into the docs, waiting for review), Open (not decided), Superseded (replaced by a later entry). Task P4 in [TASKS.md](../TASKS.md) settled every Proposed and Open entry on 2026-11-06; DEC-24 to DEC-65, made while building M1 to M5, were accepted on 2026-11-24.
+Status values: Accepted (in force), Proposed (written into the docs, waiting for review), Open (not decided), Superseded (replaced by a later entry). Task P4 in [TASKS.md](../TASKS.md) settled every Proposed and Open entry on 2026-11-06; DEC-24 to DEC-65, made while building M1 to M5, were accepted on 2026-11-24; DEC-66 to DEC-70, made during the post-M5 maintenance tasks, were accepted on 2026-12-01.
 
 To change a decision, add a new entry that supersedes the old one and mark the old one Superseded. Do not edit an accepted entry's reasoning after the fact.
 
@@ -73,11 +73,11 @@ To change a decision, add a new entry that supersedes the old one and mark the o
 | DEC-63 | A started lot offers no place or move action and says why, instead of a read-only placement form | Accepted | 2026-11-24 (M5-1) | wireframes.md section 3, AC-213 |
 | DEC-64 | Order progress answers a percentage rounded down, shown on the order page only | Accepted | 2026-11-24 (M5-2) | domain-model §6, AC-215 to AC-217 |
 | DEC-65 | The dashboard is one read from Queries that selects the orders, counts the queue and conflicts and lists the machines down; the page shows no progress | Accepted | 2026-11-24 (M5-3) | API.md section "Routes", wireframes.md section 6, AC-218 to AC-221, A49, A50 |
-| DEC-66 | Writes that refer to a product or machine type lock its row, and its delete locks it before the reference checks | Proposed | 2026-11-24 (M5-7) | ARCHITECTURE.md section "Persistence rules", AC-20, AC-222 |
-| DEC-67 | An order cancel locks every resource in ascending id order before the order, as a working time change does | Proposed | 2026-11-24 (M5-21) | ARCHITECTURE.md section "Persistence rules", AC-50, AC-182, AC-223 |
-| DEC-68 | A sign-in locks the user's row before it checks the lockout and the password | Proposed | 2026-11-24 (M5-9) | ARCHITECTURE.md section "Persistence rules", AC-3, AC-224 |
-| DEC-69 | A lot lasts at most one year and a routing has at most 50 stages, as named constants | Proposed | 2026-11-24 (M5-10) | API.md section "Conventions", AC-145, AC-225, WQ5 |
-| DEC-70 | Lot and order answers carry the actions they allow, derived in Queries from the rules the server rejects by; the pages show no action from the status | Proposed | 2026-11-24 (M5-20) | API.md section "Routes", AC-234 to AC-237, WQ6, supersedes the page rule of DEC-63 |
+| DEC-66 | Writes that refer to a product or machine type lock its row, and its delete locks it before the reference checks | Accepted | 2026-11-24 (M5-7) | ARCHITECTURE.md section "Persistence rules", AC-20, AC-222 |
+| DEC-67 | An order cancel locks every resource in ascending id order before the order, as a working time change does | Accepted | 2026-11-24 (M5-21) | ARCHITECTURE.md section "Persistence rules", AC-50, AC-182, AC-223 |
+| DEC-68 | A sign-in locks the user's row before it checks the lockout and the password | Accepted | 2026-11-24 (M5-9) | ARCHITECTURE.md section "Persistence rules", AC-3, AC-224 |
+| DEC-69 | A lot lasts at most one year and a routing has at most 50 stages, as named constants | Accepted | 2026-11-24 (M5-10) | API.md section "Conventions", AC-145, AC-225, WQ5 |
+| DEC-70 | Lot and order answers carry the actions they allow, derived in Queries from the rules the server rejects by; the pages show no action from the status | Accepted | 2026-11-24 (M5-20) | API.md section "Routes", AC-234 to AC-237, WQ6, supersedes the page rule of DEC-63 |
 | DEC-71 | One Render free Docker web service in Singapore serves the API and the built SPA from one origin, with Neon's free PostgreSQL in Singapore over its direct connection | Accepted | 2026-11-29 (M5-22) | ARCHITECTURE.md section "Hosting", GUIDE.md section Configuration |
 
 ## Accepted
@@ -526,17 +526,6 @@ To change a decision, add a new entry that supersedes the old one and mark the o
 - Alternatives: the page putting together the order list with a due date and status filter, the queue, the conflicts and the machine list, rejected because the page would pick the dates and the statuses that make an order overdue; "overdue" as every late order, rejected because the late flag also covers an order planned to finish late whose due day has not come, which is F-RPT-3 (P1); the whole queue and conflict list on the dashboard, rejected for the copies above.
 - Consequences: each read derives the status of every order due by `dueSoonUntil`, also the completed ones, as the order list does with a status filter (DEC-31, A28), finds the conflicts of the whole version and reads every lot for the queue count; that is fast at plant size. The start address still opens the machine register.
 
-### DEC-71 Hosting on one Render service with Neon PostgreSQL
-
-- Decision: the live app runs as one Render free Docker web service in Singapore. The `Dockerfile` at the repository root builds it in three stages: Node 24 builds `frontend`, the .NET SDK pinned to 10.0.100 publishes `TireScheduler.Api`, and the ASP.NET Core runtime image serves the API and the built SPA from one origin, with the SPA files copied into `wwwroot`. The database is Neon's free PostgreSQL in Singapore, reached through its direct connection string, not the pooled one. The API applies its migrations at startup as in development (DEC-24), the service runs as one instance, and the health check is `/api/v1/health/live`, which does not read the database. The free tier's cold starts are accepted for the demo, and the owner approved the plan on 2026-11-29.
-- Reason: the demo costs nothing to keep online; one origin keeps the cookie session (DEC-21) and the anti-forgery check simple, because no request crosses origins; one image leaves the build in the repository and the host holding environment variables only; the live check lets the platform test the service without waking the database, while the ready check would keep Neon awake and spend its free compute hours; migrations are written for the direct connection, because the pooler in transaction mode does not keep the session state they hold.
-- Alternatives: a Render static site for the SPA plus a web service for the API, rejected because the session and anti-forgery cookies would cross origins and need a shared parent domain, CORS and settings on both services; a paid always-on instance, rejected because the demo does not need one; Neon's pooled endpoint, rejected for the migrations above; a separate migrate job, the better choice once several instances start together (DEC-24), not needed for one.
-- Consequences: an idle service is suspended after about 15 minutes and an idle database after 5, so the first request after a pause waits for the service and then for the database; a redeploy restarts the service and ends every session; the free tiers limit storage, compute hours and connections, so the live database holds demo data only; running more than one instance would run the startup migrations twice.
-
-## Proposed
-
-An entry made while building and already followed by the code waits here for review; on approval its status becomes Accepted and it moves up.
-
 ### DEC-66 Product and machine type rows locked by the writes that refer to them
 
 - Decision: deleting a product or a machine type locks its row (DEC-33) before the reference checks of AC-20. An order create, and an order update that changes the product or quantity, lock the product through `IMasterDataLocks.LockProductAsync` before they read the routing, after the order row when there is one; a product not found there is rejected as one that does not exist. A routing save locks the product as before and then each machine type of its stages in ascending id order; a machine create locks its type, and a machine update its new type after the machine row. A type not found there is rejected as one that does not exist (AC-222).
@@ -571,6 +560,17 @@ An entry made while building and already followed by the code waits here for rev
 - Reason: the user answered WQ6 that no page repeats a rule (AUDIT.md item 28). A change to R8 or to what a cancelled order allows is now made in the server only.
 - Alternatives: a list of action names per lot, rejected because the pages need a yes or no per button and a list needs a name constant on both sides; flags on the order summary of the list, rejected because the list offers no action; the same fields for the status only, kept as they are because the pages also show the status.
 - Consequences: this supersedes the part of DEC-63 that has the pages hide the actions by the status; the rest of DEC-63 stands (a started lot offers no place or move and says why, now when the answer's `canChangePlacement` is false for a placed lot). The conflicted placements answer keeps its `status` for the page's text. A new action means a new flag in the API and OpenAPI document.
+
+### DEC-71 Hosting on one Render service with Neon PostgreSQL
+
+- Decision: the live app runs as one Render free Docker web service in Singapore. The `Dockerfile` at the repository root builds it in three stages: Node 24 builds `frontend`, the .NET SDK pinned to 10.0.100 publishes `TireScheduler.Api`, and the ASP.NET Core runtime image serves the API and the built SPA from one origin, with the SPA files copied into `wwwroot`. The database is Neon's free PostgreSQL in Singapore, reached through its direct connection string, not the pooled one. The API applies its migrations at startup as in development (DEC-24), the service runs as one instance, and the health check is `/api/v1/health/live`, which does not read the database. The free tier's cold starts are accepted for the demo, and the owner approved the plan on 2026-11-29.
+- Reason: the demo costs nothing to keep online; one origin keeps the cookie session (DEC-21) and the anti-forgery check simple, because no request crosses origins; one image leaves the build in the repository and the host holding environment variables only; the live check lets the platform test the service without waking the database, while the ready check would keep Neon awake and spend its free compute hours; migrations are written for the direct connection, because the pooler in transaction mode does not keep the session state they hold.
+- Alternatives: a Render static site for the SPA plus a web service for the API, rejected because the session and anti-forgery cookies would cross origins and need a shared parent domain, CORS and settings on both services; a paid always-on instance, rejected because the demo does not need one; Neon's pooled endpoint, rejected for the migrations above; a separate migrate job, the better choice once several instances start together (DEC-24), not needed for one.
+- Consequences: an idle service is suspended after about 15 minutes and an idle database after 5, so the first request after a pause waits for the service and then for the database; a redeploy restarts the service and ends every session; the free tiers limit storage, compute hours and connections, so the live database holds demo data only; running more than one instance would run the startup migrations twice.
+
+## Proposed
+
+An entry made while building and already followed by the code waits here for review; on approval its status becomes Accepted and it moves up. None waiting for review.
 
 ## Open
 
