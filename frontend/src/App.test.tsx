@@ -1,17 +1,27 @@
 import { screen } from '@testing-library/react';
+import type { DashboardResponse } from './api/generated';
 import { adminUser, stubApi } from './testing/fakeApi';
 import { renderApp } from './testing/renderApp';
 
+const emptyDashboard: DashboardResponse = {
+  dueSoonUntil: '2026-12-08',
+  overdueOrders: [],
+  dueSoonOrders: [],
+  unscheduledLotCount: 0,
+  conflictedPlacementCount: 0,
+  downMachines: [],
+};
+
 describe('App', () => {
-  it('opens the machine register at the start address and offers the module areas', async () => {
+  it('AC_240 opens the dashboard at the start address and offers the module areas', async () => {
     stubApi({
       'GET /api/v1/me': () => ({ status: 200, body: adminUser }),
-      'GET /api/v1/resource-types': () => ({ status: 200, body: [] }),
-      'GET /api/v1/resources': () => ({ status: 200, body: [] }),
+      'GET /api/v1/versions/live/dashboard': () => ({ status: 200, body: emptyDashboard }),
     });
     renderApp('/');
 
-    expect(await screen.findByRole('heading', { name: 'Machines' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Dashboard - Live' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Machines' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Products' })).toBeInTheDocument();
   });
