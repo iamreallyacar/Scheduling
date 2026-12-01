@@ -9,8 +9,9 @@ Checks:
   sections   "x.md section N" / "x §N" / bare "section N" point to existing numbered headings;
              'x.md section "Heading"' points to an existing heading of x.md (any level)
   features   every F-<AREA>-<n> used is defined once in features.md
-  p0         P0 count matches the stated count and the TASKS.md milestone table; every P0
-             feature is in exactly one milestone and milestone features are P0
+  p0         P0 count matches the stated count and the v1 milestones (M1-M5) in TASKS.md;
+             every P0 feature is in exactly one v1 milestone and v1 milestone features are P0;
+             no feature appears in more than one milestone
   milestones milestone headings in TASKS.md match its milestone table
   ids        assumption (A#), rule (R#) and decision (DEC-#) references are defined
   tasks      task IDs in "Depends on" columns and "task X" mentions exist; statuses are valid
@@ -196,6 +197,9 @@ def check_features() -> None:
 
 
 # ---------------------------------------------------------------- p0 and milestones
+V1_MILESTONES = {"M1", "M2", "M3", "M4", "M5"}
+
+
 def milestone_table(path: Path) -> dict[str, tuple[int, list[str]]]:
     """Milestone rows: 'M1 Foundation' -> (line, cells)."""
     return {cells[0]: (i, cells) for i, cells in table_rows(path, r"M\d+ .+")}
@@ -205,15 +209,22 @@ def check_p0_and_milestones() -> None:
     p0 = {f for f, p in FEATURE_DEFS.items() if p == "P0"}
     ms = milestone_table(TASKS_MD)
     seen: dict[str, str] = {}
+    v1_seen: set[str] = set()
     for name, (i, cells) in ms.items():
+        code = name.split(" ", 1)[0]
+        is_v1 = code in V1_MILESTONES
         for fid in re.findall(r"F-[A-Z]+-\d+", cells[-1]):
             if fid in seen:
                 err("p0", TASKS_MD, i, f"{fid} is in both {seen[fid]} and {name}")
             seen[fid] = name
-            if FEATURE_DEFS.get(fid) != "P0":
-                err("p0", TASKS_MD, i, f"{fid} is in {name} but is not P0")
-    for fid in sorted(p0 - seen.keys()):
-        err("p0", TASKS_MD, 0, f"P0 feature {fid} is in no milestone")
+            if is_v1:
+                v1_seen.add(fid)
+                if FEATURE_DEFS.get(fid) != "P0":
+                    err("p0", TASKS_MD, i, f"{fid} is in {name} but is not P0")
+            elif FEATURE_DEFS.get(fid) == "P0":
+                err("p0", TASKS_MD, i, f"P0 feature {fid} belongs in a v1 milestone (M1-M5), not {name}")
+    for fid in sorted(p0 - v1_seen):
+        err("p0", TASKS_MD, 0, f"P0 feature {fid} is in no v1 milestone")
 
     for path in TEXT:
         for i, line in lines(path):
