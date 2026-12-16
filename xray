@@ -1,0 +1,509 @@
+#!/usr/bin/env python3
+"""Repository X-Ray: structural map, dead code/orphan scan, refactor hotspots, and hygiene."""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+FRONTEND_SRC = ROOT / "frontend" / "src"
+FRONTEND_E2E = ROOT / "frontend" / "e2e"
+FRONTEND_SCRIPTS = ROOT / "frontend" / "scripts"
+BACKEND_SRC = ROOT / "backend" / "src"
+BACKEND_TESTS = ROOT / "backend" / "tests"
+
+LINE_HOTSPOT_THRESHOLD = 200
+FAN_OUT_THRESHOLD = 8
+
+STALE_DOC_NAMES = (
+    "CLAUDE.md",
+    "wireframes.md",
+    "TASKS.md",
+    "API.md",
+    "ARCHITECTURE.md",
+    "AUDIT.md",
+    "TESTING.md",
+    "REQUIREMENTS/",
+)
+LEGACY_TAG_RE = re.compile(r"\b(?:DEC-\d+|AC-\d+|A\d{2,}|F-(?:SCH|ORD|MD|RPT|PRG|MNT|AUTH)-\d+)\b")
+TODO_RE = re.compile(r"\b(?:TODO|FIXME|HACK|XXX)\b")
+
+TS_IMPORT_RE = re.compile(
+    r"""(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]\s*\)"""
+)
+TS_EXPORT_DECL_RE = re.compile(
+    r"^\s*export\s+(?:default\s+)?(?:async\s+)?(function|const|let|var|class|interface|type|enum)\s+([A-Za-z_][A-Za-z0-9_]*)\b",
+    re.MULTILINE,
+)
+CSS_CLASS_RE = re.compile(r"(?<![A-Za-z0-9_-])\.([a-zA-Z_][a-zA-Z0-9_-]*)")
+CS_TYPE_DECL_RE = re.compile(
+    r"^\s*(public|internal|private|protected)?\s*((?:(?:sealed|abstract|static|readonly|partial|file)\s+)*)"
+    r"(?:class|record(?:\s+struct|\s+class)?|interface|struct|enum)\s+([A-Za-z_][A-Za-z0-9_]*)\b",
+    re.MULTILINE,
+)
+CS_EXT_METHOD_RE = re.compile(
+    r"\bstatic\s+[A-Za-z0-9_<>,.\[\]? ]+\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>]+>)?\s*\(\s*this\s+",
+    re.MULTILINE,
+)
+
+
+def rel(path: Path) -> str:
+    return path.relative_to(ROOT).as_posix()
+
+
+def non_empty_lines(text: str) -> int:
+    return sum(1 for line in text.splitlines() if line.strip())
+
+
+def is_ignored_path(path: Path) -> bool:
+    parts = set(path.parts)
+    return bool(parts & {"bin", "obj", "node_modules", "dist", ".git", "playwright-report", "test-results"})
+
+
+def is_generated_frontend(path: Path) -> bool:
+    return "generated" in path.parts
+
+
+def is_test_frontend(path: Path) -> bool:
+    name = path.name
+    return (
+        name.endswith(".test.ts")
+        or name.endswith(".test.tsx")
+        or name == "testSetup.ts"
+        or "testing" in path.parts
+    )
+
+
+def is_migration_cs(path: Path) -> bool:
+    return "Migrations" in path.parts or path.name.endswith(".Designer.cs")
+
+
+def resolve_ts_import(from_file: Path, spec: str) -> Path | None:
+    if not spec.startswith("."):
+        return None
+    base = (from_file.parent / spec).resolve()
+    candidates = [
+        base,
+        base.with_suffix(".ts"),
+        base.with_suffix(".tsx"),
+        base.with_suffix(".css"),
+        base / "index.ts",
+        base / "index.tsx",
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def strip_css_comments(text: str) -> str:
+    return re.sub(r"/\*[\s\S]*?\*/", "", text)
+
+
+def analyze_frontend() -> dict[str, object]:
+    ts_files = sorted(
+        p for p in FRONTEND_SRC.rglob("*")
+        if p.is_file() and not is_ignored_path(p) and p.suffix in {".ts", ".tsx"}
+    )
+    css_files = sorted(
+        p for p in FRONTEND_SRC.rglob("*.css")
+        if p.is_file() and not is_ignored_path(p)
+    )
+    extra_ref_files = sorted(
+        p for root_dir in (FRONTEND_E2E, FRONTEND_SCRIPTS)
+        if root_dir.exists()
+        for p in root_dir.rglob("*")
+        if p.is_file() and p.suffix in {".ts", ".tsx"}
+    )
+    html_files = sorted((ROOT / "frontend").glob("*.html"))
+
+    texts: dict[Path, str] = {}
+    for p in ts_files + css_files + extra_ref_files + html_files:
+        texts[p] = p.read_text(encoding="utf-8")
+
+    # Build local import graph
+    imports: dict[Path, set[Path]] = defaultdict(set)
+    imported_by: dict[Path, set[Path]] = defaultdict(set)
+    for p in ts_files:
+        for m in TS_IMPORT_RE.finditer(texts[p]):
+            spec = m.group(1) or m.group(2)
+            target = resolve_ts_import(p, spec)
+            if target is not None:
+                imports[p].add(target)
+                imported_by[target].add(p)
+
+    # Reachability from production entry point
+    prod_entry = FRONTEND_SRC / "main.tsx"
+    reachable_prod: set[Path] = set()
+    stack = [prod_entry] if prod_entry.is_file() else []
+    while stack:
+        cur = stack.pop()
+        if cur in reachable_prod:
+            continue
+        reachable_prod.add(cur)
+        for nxt in imports.get(cur, ()):
+            if nxt not in reachable_prod:
+                stack.append(nxt)
+
+    # Reachability from tests
+    test_entries = [p for p in ts_files if p.name.endswith((".test.ts", ".test.tsx")) or p.name == "testSetup.ts"]
+    reachable_test: set[Path] = set()
+    stack = list(test_entries)
+    while stack:
+        cur = stack.pop()
+        if cur in reachable_test:
+            continue
+        reachable_test.add(cur)
+        for nxt in imports.get(cur, ()):
+            if nxt not in reachable_test:
+                stack.append(nxt)
+
+    orphan_prod_files: list[tuple[Path, str]] = []
+    for p in ts_files + css_files:
+        if is_generated_frontend(p) or is_test_frontend(p):
+            continue
+        if p not in reachable_prod:
+            status = "test-only (unreachable from main.tsx)" if p in reachable_test else "completely unreferenced"
+            orphan_prod_files.append((p, status))
+
+    # Unused exports across hand-written frontend/src files
+    all_search_files = ts_files + extra_ref_files
+    word_index: dict[Path, set[str]] = {
+        p: set(re.findall(r"\b[A-Za-z_][A-Za-z0-9_]*\b", texts[p]))
+        for p in all_search_files
+    }
+
+    unused_exports: list[tuple[Path, str, str]] = []
+    test_only_exports: list[tuple[Path, str, str]] = []
+    for p in ts_files:
+        if is_generated_frontend(p) or is_test_frontend(p) or p == prod_entry:
+            continue
+        for m in TS_EXPORT_DECL_RE.finditer(texts[p]):
+            kind, sym = m.group(1), m.group(2)
+            prod_refs = [
+                other for other in all_search_files
+                if other != p and not is_test_frontend(other) and other not in extra_ref_files and sym in word_index[other]
+            ]
+            if prod_refs:
+                continue
+            test_refs = [
+                other for other in all_search_files
+                if other != p and (is_test_frontend(other) or other in extra_ref_files) and sym in word_index[other]
+            ]
+            if test_refs:
+                test_only_exports.append((p, kind, sym))
+            else:
+                unused_exports.append((p, kind, sym))
+
+    # Unused CSS classes
+    all_markup_text = "\n".join(texts[p] for p in ts_files + html_files if not is_generated_frontend(p))
+    dynamic_prefixes = set(re.findall(r"([a-zA-Z_][a-zA-Z0-9_-]*-)\$\{", all_markup_text))
+    css_classes_defined: dict[str, set[Path]] = defaultdict(set)
+    css_rule_count = 0
+    css_important_count = 0
+    for p in css_files:
+        clean_css = strip_css_comments(texts[p])
+        css_rule_count += clean_css.count("{")
+        css_important_count += len(re.findall(r"!important\b", clean_css))
+        # Only inspect selector text before '{'
+        for selector_block in re.findall(r"([^{}]+)\{", clean_css):
+            if selector_block.strip().startswith("@"):
+                continue
+            for cls in CSS_CLASS_RE.findall(selector_block):
+                css_classes_defined[cls].add(p)
+
+    unused_css_classes: list[tuple[str, list[Path]]] = []
+    for cls, files in sorted(css_classes_defined.items()):
+        if any(cls.startswith(prefix) for prefix in dynamic_prefixes):
+            continue
+        if not re.search(rf"(?<![A-Za-z0-9_-]){re.escape(cls)}(?![A-Za-z0-9_-])", all_markup_text):
+            unused_css_classes.append((cls, sorted(files)))
+
+    # Hotspots & coupling
+    hotspots: list[tuple[int, Path]] = []
+    high_fan_out: list[tuple[int, Path]] = []
+    high_fan_in: list[tuple[int, Path]] = []
+    for p in ts_files + css_files:
+        if is_generated_frontend(p) or is_test_frontend(p):
+            continue
+        loc = len(texts[p].splitlines())
+        if loc >= LINE_HOTSPOT_THRESHOLD:
+            hotspots.append((loc, p))
+        if p.suffix in {".ts", ".tsx"}:
+            out_deps = [d for d in imports.get(p, ()) if not is_generated_frontend(d)]
+            in_deps = [d for d in imported_by.get(p, ()) if not is_test_frontend(d)]
+            if len(out_deps) >= FAN_OUT_THRESHOLD:
+                high_fan_out.append((len(out_deps), p))
+            if len(in_deps) >= 6:
+                high_fan_in.append((len(in_deps), p))
+
+    # Area counts
+    area_counts: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+    for p in ts_files + css_files:
+        if is_generated_frontend(p):
+            key = "frontend/src/api/generated"
+        elif is_test_frontend(p):
+            key = "frontend/src (tests & helpers)"
+        else:
+            rel_parts = p.relative_to(FRONTEND_SRC).parts
+            key = f"frontend/src/{rel_parts[0]}" if len(rel_parts) > 1 else "frontend/src (root)"
+        area_counts[key][0] += 1
+        area_counts[key][1] += non_empty_lines(texts[p])
+
+    return {
+        "area_counts": area_counts,
+        "orphan_prod_files": orphan_prod_files,
+        "unused_exports": unused_exports,
+        "test_only_exports": test_only_exports,
+        "unused_css_classes": unused_css_classes,
+        "css_stats": (len(css_files), css_rule_count, css_important_count),
+        "hotspots": sorted(hotspots, reverse=True),
+        "high_fan_out": sorted(high_fan_out, reverse=True),
+        "high_fan_in": sorted(high_fan_in, reverse=True),
+        "texts": {p: texts[p] for p in ts_files + css_files if not is_generated_frontend(p)},
+    }
+
+
+def analyze_backend() -> dict[str, object]:
+    src_cs = sorted(
+        p for p in BACKEND_SRC.rglob("*.cs")
+        if p.is_file() and not is_ignored_path(p)
+    )
+    test_cs = sorted(
+        p for p in BACKEND_TESTS.rglob("*.cs")
+        if p.is_file() and not is_ignored_path(p)
+    )
+
+    texts: dict[Path, str] = {p: p.read_text(encoding="utf-8") for p in src_cs + test_cs}
+    word_index: dict[Path, set[str]] = {
+        p: set(re.findall(r"\b[A-Za-z_][A-Za-z0-9_]*\b", texts[p]))
+        for p in src_cs + test_cs
+    }
+
+    # Area counts
+    area_counts: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+    for p in src_cs:
+        proj = p.relative_to(BACKEND_SRC).parts[0]
+        if is_migration_cs(p):
+            key = f"backend/src/{proj} (migrations)"
+        else:
+            key = f"backend/src/{proj}"
+        area_counts[key][0] += 1
+        area_counts[key][1] += non_empty_lines(texts[p])
+    for p in test_cs:
+        proj = p.relative_to(BACKEND_TESTS).parts[0]
+        key = f"backend/tests/{proj}"
+        area_counts[key][0] += 1
+        area_counts[key][1] += non_empty_lines(texts[p])
+
+    # Unreferenced types & orphan source files
+    entrypoint_suffixes = ("Program", "Module", "Endpoints", "HealthCheck")
+    unreferenced_types: list[tuple[Path, str]] = []
+    orphan_files: list[Path] = []
+    hotspots: list[tuple[int, Path]] = []
+
+    all_cs = src_cs + test_cs
+    for p in src_cs:
+        if is_migration_cs(p):
+            continue
+        text = texts[p]
+        loc = len(text.splitlines())
+        if loc >= LINE_HOTSPOT_THRESHOLD:
+            hotspots.append((loc, p))
+
+        if p.name == "Program.cs":
+            continue
+
+        declared = CS_TYPE_DECL_RE.findall(text)
+        if not declared:
+            continue
+
+        ext_methods = CS_EXT_METHOD_RE.findall(text)
+        ext_method_used = any(
+            any(other != p and method in word_index[other] for other in all_cs)
+            for method in ext_methods
+        )
+
+        any_external_ref = ext_method_used
+        public_or_internal_types = []
+        for visibility, modifiers, type_name in declared:
+            vis = visibility or ""
+            mods = modifiers or ""
+            is_local = vis == "private" or "file" in mods.split()
+            if is_local:
+                # Private/file types are scoped to their own file; flag only if never referenced after declaration.
+                if len(re.findall(rf"\b{re.escape(type_name)}\b", text)) < 2:
+                    unreferenced_types.append((p, f"{type_name} (private/file)"))
+                continue
+
+            public_or_internal_types.append((mods, type_name))
+            externally_used = any(
+                other != p and type_name in word_index[other]
+                for other in all_cs
+            )
+            if externally_used:
+                any_external_ref = True
+            elif "static" in mods.split() and ext_method_used:
+                # Static extension-method holder classes are invoked through their extension methods.
+                continue
+            elif not type_name.endswith(entrypoint_suffixes):
+                unreferenced_types.append((p, type_name))
+
+        if (
+            public_or_internal_types
+            and not any_external_ref
+            and not any(t.endswith(entrypoint_suffixes) for _, t in public_or_internal_types)
+        ):
+            orphan_files.append(p)
+
+    return {
+        "area_counts": area_counts,
+        "unreferenced_types": unreferenced_types,
+        "orphan_files": orphan_files,
+        "hotspots": sorted(hotspots, reverse=True),
+        "texts": {p: texts[p] for p in src_cs if not is_migration_cs(p)},
+    }
+
+
+def analyze_hygiene(all_texts: dict[Path, str]) -> dict[str, object]:
+    todos: list[tuple[Path, int, str]] = []
+    stale_doc_hits: list[tuple[Path, int, str]] = []
+    legacy_tag_files: Counter[Path] = Counter()
+
+    for p, text in sorted(all_texts.items()):
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            if TODO_RE.search(line):
+                todos.append((p, lineno, line.strip()))
+            for doc in STALE_DOC_NAMES:
+                if doc in line:
+                    stale_doc_hits.append((p, lineno, doc))
+                    break
+            tags = LEGACY_TAG_RE.findall(line)
+            if tags:
+                legacy_tag_files[p] += len(tags)
+
+    return {
+        "todos": todos,
+        "stale_doc_hits": stale_doc_hits,
+        "legacy_tag_files": legacy_tag_files,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run structural X-Ray on the Scheduling repository.")
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Exit non-zero if orphan files, unused exports, unused CSS classes, or unreferenced C# types are found.",
+    )
+    args = parser.parse_args()
+
+    fe = analyze_frontend()
+    be = analyze_backend()
+    hygiene = analyze_hygiene({**fe["texts"], **be["texts"]})
+
+    print("=== X-RAY REPORT ===\n")
+
+    print("1. CODEBASE OVERVIEW (non-empty LOC)")
+    for area, (files, loc) in sorted({**be["area_counts"], **fe["area_counts"]}.items()):
+        print(f"   {area:<42} {files:>3} files  {loc:>6} LOC")
+    css_files, css_rules, css_important = fe["css_stats"]
+    print(f"   CSS summary: {css_files} stylesheet(s), {css_rules} rule blocks, {css_important} !important")
+    print()
+
+    print("2. DEAD CODE & ORPHAN FILES")
+    dead_count = 0
+
+    orphan_fe = fe["orphan_prod_files"]
+    print(f"   Frontend orphan files ({len(orphan_fe)}):")
+    for p, reason in orphan_fe:
+        dead_count += 1
+        print(f"     - {rel(p)} [{reason}]")
+
+    unused_exports = fe["unused_exports"]
+    print(f"   Frontend unused exports ({len(unused_exports)}):")
+    for p, kind, sym in unused_exports:
+        dead_count += 1
+        print(f"     - {rel(p)}: {sym} [{kind}]")
+
+    test_only_exports = fe["test_only_exports"]
+    print(f"   Frontend test-only exports ({len(test_only_exports)}) [info]:")
+    for p, kind, sym in test_only_exports[:15]:
+        print(f"     - {rel(p)}: {sym} [{kind}]")
+    if len(test_only_exports) > 15:
+        print(f"     ... and {len(test_only_exports) - 15} more")
+
+    unused_css = fe["unused_css_classes"]
+    print(f"   Frontend unused CSS classes ({len(unused_css)}):")
+    for cls, files in unused_css:
+        dead_count += 1
+        file_list = ", ".join(rel(f) for f in files)
+        print(f"     - .{cls} ({file_list})")
+
+    orphan_be = be["orphan_files"]
+    print(f"   Backend orphan source files ({len(orphan_be)}):")
+    for p in orphan_be:
+        dead_count += 1
+        print(f"     - {rel(p)}")
+
+    unreferenced_cs = be["unreferenced_types"]
+    print(f"   Backend unreferenced types ({len(unreferenced_cs)}):")
+    for p, sym in unreferenced_cs:
+        dead_count += 1
+        print(f"     - {rel(p)}: {sym}")
+    print()
+
+    print(f"3. SIZE & COUPLING HOTSPOTS (files >= {LINE_HOTSPOT_THRESHOLD} lines)")
+    all_hotspots = sorted(be["hotspots"] + fe["hotspots"], reverse=True)
+    if not all_hotspots:
+        print("   None.")
+    else:
+        for loc, p in all_hotspots[:20]:
+            print(f"   {loc:>4} lines  {rel(p)}")
+        if len(all_hotspots) > 20:
+            print(f"   ... and {len(all_hotspots) - 20} more")
+
+    print(f"\n   Frontend high import fan-out (>= {FAN_OUT_THRESHOLD} local imports):")
+    for count, p in fe["high_fan_out"]:
+        print(f"     - {rel(p)} ({count} local imports)")
+    if not fe["high_fan_out"]:
+        print("     None.")
+
+    print("\n   Frontend most-imported shared modules (>= 6 importers):")
+    for count, p in fe["high_fan_in"][:12]:
+        print(f"     - {rel(p)} ({count} importers)")
+    if not fe["high_fan_in"]:
+        print("     None.")
+    print()
+
+    print("4. HYGIENE & STALE REFERENCES")
+    todos = hygiene["todos"]
+    print(f"   TODO / FIXME / HACK comments ({len(todos)}):")
+    for p, lineno, line in todos[:15]:
+        print(f"     - {rel(p)}:{lineno}: {line[:100]}")
+    if len(todos) > 15:
+        print(f"     ... and {len(todos) - 15} more")
+
+    stale_docs = hygiene["stale_doc_hits"]
+    print(f"   References to removed v1 docs ({len(stale_docs)} hits across {len({p for p, _, _ in stale_docs})} files):")
+    by_doc: Counter[str] = Counter(doc for _, _, doc in stale_docs)
+    for doc, count in by_doc.most_common():
+        print(f"     - {doc}: {count} hit(s)")
+
+    legacy_tags: Counter[Path] = hygiene["legacy_tag_files"]
+    total_tags = sum(legacy_tags.values())
+    print(f"   Legacy v1 spec tags in comments (DEC-*, AC-*, F-*-*): {total_tags} occurrences across {len(legacy_tags)} files")
+    print()
+
+    if args.strict and dead_count > 0:
+        print(f"Strict mode failed: {dead_count} dead-code / orphan finding(s).")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

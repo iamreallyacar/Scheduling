@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT_DIR"
+
+RUN_E2E=0
+for arg in "$@"; do
+  case "$arg" in
+    --e2e)
+      RUN_E2E=1
+      ;;
+    -h|--help)
+      echo "Usage: ./verify [--e2e]"
+      echo "  Runs backend build & tests and frontend typecheck, lint, unit tests, and build."
+      echo "  --e2e  Also runs the Playwright smoke test against an ephemeral PostgreSQL container."
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $arg (use --help)" >&2
+      exit 2
+      ;;
+  esac
+done
+
+echo "==> Backend: build"
+dotnet build backend
+
+echo "==> Backend: test"
+dotnet test --solution backend/TireScheduler.slnx
+
+echo "==> Frontend: typecheck"
+npm --prefix frontend run typecheck
+
+echo "==> Frontend: lint"
+npm --prefix frontend run lint
+
+echo "==> Frontend: test"
+npm --prefix frontend test
+
+echo "==> Frontend: build"
+npm --prefix frontend run build
+
+if [[ "$RUN_E2E" -eq 1 ]]; then
+  echo "==> E2E: starting ephemeral PostgreSQL and published API"
+  TMP_DIR="$(mktemp -d)"
+  CONTAINER_ID=""
+  API_PID=""
+
+  cleanup_e2e() {
+    local status=$?
+    trap - EXIT INT TERM
+    if [[ -n "$API_PID" ]] && kill -0 "$API_PID" 2>/dev/null; then
+      kill "$API_PID" 2>/dev/null || true
+      wait "$API_PID" 2>/dev/null || true
+    fi
+    if [[ -n "$CONTAINER_ID" ]]; then
+      docker rm -f "$CONTAINER_ID" >/dev/null 2>&1 || true
+    fi
+    rm -rf "$TMP_DIR"
+    exit "$status"
+  }
+  trap cleanup_e2e EXIT INT TERM
+
+  CONTAINER_ID="$(docker run -d \
+    -e POSTGRES_DB=scheduler \
+    -e POSTGRES_USER=scheduler \
+    -e POSTGRES_PASSWORD=scheduler \
+    -p 127.0.0.1:0:5432 \
+    postgres:18)"
+
+  PG_PORT="$(docker port "$CONTAINER_ID" 5432/tcp | head -n 1 | awk -F: '{print $NF}')"
+  for _ in $(seq 1 30); do
+    if docker exec "$CONTAINER_ID" pg_isready -U scheduler -d scheduler >/dev/null 2>&1; then
+      break
+    fi
+    sleep 1
+  done
+
+  dotnet publish backend/src/TireScheduler.Api/TireScheduler.Api.csproj -c Release -o "$TMP_DIR/api"
+  cp -r frontend/dist "$TMP_DIR/api/wwwroot"
+
+  API_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+  API_URL="http://127.0.0.1:${API_PORT}"
+
+  (
+    cd "$TMP_DIR/api"
+    ConnectionStrings__Scheduler="Host=127.0.0.1;Port=${PG_PORT};Database=scheduler;Username=scheduler;Password=scheduler" \
+    Security__CookiesRequireHttps=false \
+    Plant__TimeZone=Europe/Berlin \
+    Auth__FirstAdmin__Email=admin@plant.test \
+    Auth__FirstAdmin__Password='Admin-Pass-1!' \
+    ASPNETCORE_URLS="$API_URL" \
+    exec dotnet TireScheduler.Api.dll >"$TMP_DIR/api.log" 2>&1
+  ) &
+  API_PID=$!
+
+  READY=0
+  for _ in $(seq 1 30); do
+    if ! kill -0 "$API_PID" 2>/dev/null; then
+      echo "Error: published E2E API exited early. Log:" >&2
+      cat "$TMP_DIR/api.log" >&2
+      exit 1
+    fi
+    if curl -sf "${API_URL}/api/v1/health/ready" >/dev/null 2>&1; then
+      READY=1
+      break
+    fi
+    sleep 1
+  done
+
+  if [[ "$READY" -ne 1 ]]; then
+    echo "Error: published E2E API did not become ready. Log:" >&2
+    cat "$TMP_DIR/api.log" >&2
+    exit 1
+  fi
+
+  PlantLoader__Email=admin@plant.test \
+  PlantLoader__Password='Admin-Pass-1!' \
+  dotnet run --project backend/src/TireScheduler.PlantLoader/TireScheduler.PlantLoader.csproj -- \
+    --preset small --seed 1 --api "$API_URL"
+
+  echo "==> E2E: Playwright smoke tests"
+  E2E_BASE_URL="$API_URL" npm --prefix frontend run test:e2e
+fi
+
+echo "==> All verification gates passed."

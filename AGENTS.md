@@ -2,10 +2,10 @@
 
 ## Project
 - **What:** Single-plant tire production scheduler built with .NET 10 (ASP.NET Core Web API, EF Core, PostgreSQL) and React/TypeScript (Vite, Playwright).
-- **Play:** See `GUIDE.md` (manual local startup; one-command `./play` deferred until v2).
-- **Verify:** `dotnet build backend && dotnet test --solution backend/TireScheduler.slnx` (requires .NET 10 SDK and Docker) and in `frontend/`: `npm run typecheck && npm run lint && npm test && npm run build` (plus `npm run test:e2e` against a running API; unified `./verify` gate deferred until v2).
+- **Play:** `./play` (starts PostgreSQL via `docker compose`, backend API on `http://localhost:5080`, and frontend dev server on `http://localhost:5173`; see `GUIDE.md` for manual setup and seeding).
+- **Verify:** `./verify` (runs `dotnet build`/`test` and frontend `typecheck`, `lint`, `test`, `build`; pass `--e2e` to also run Playwright smoke tests against an ephemeral PostgreSQL container). Requires .NET 10 SDK, Node 24+, and Docker.
 - **Diagrams:** Deferred until v2 (`backend/tests/TireScheduler.Architecture.Tests` currently enforces module boundaries).
-- **X-Ray:** Deferred until v2.
+- **X-Ray:** `./xray` (codebase map, orphan files, unused exports/CSS, size/coupling hotspots, and stale-doc hygiene; pass `--strict` for non-zero exit on dead code).
 - **Layout:** `backend/src/` (`TireScheduler.Api` modules & queries, `TireScheduler.Engine`, `TireScheduler.PlantGenerator`, `TireScheduler.PlantLoader`), `backend/tests/`, `backend/openapi/tire-scheduler-v1.json`, `frontend/src/` (React SPA & generated API client), `frontend/e2e/`, `REQUIREMENTS.md` (spec + Non-Goals), `GUIDE.md` (setup, config, plant loader & live deploy).
 
 ## Engineering Rules

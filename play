@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT_DIR"
+
+require_cmd() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    echo "Error: required command '$1' is not installed or not in PATH." >&2
+    exit 1
+  fi
+}
+
+require_cmd docker
+require_cmd dotnet
+require_cmd npm
+require_cmd curl
+
+if [[ ! -f .env ]]; then
+  echo "Error: .env not found. Create it first:" >&2
+  echo "  cp .env.example .env" >&2
+  echo "Then set POSTGRES_PASSWORD in .env and re-run ./play." >&2
+  exit 1
+fi
+
+set -a
+# shellcheck disable=SC1091
+source .env
+set +a
+
+for var in POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD; do
+  if [[ -z "${!var:-}" ]]; then
+    echo "Error: $var is empty in .env." >&2
+    exit 1
+  fi
+done
+
+POSTGRES_PORT="${POSTGRES_PORT:-5432}"
+export ConnectionStrings__Scheduler="${ConnectionStrings__Scheduler:-Host=localhost;Port=${POSTGRES_PORT};Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}}"
+
+USED_DEFAULT_ADMIN=0
+if [[ -z "${Auth__FirstAdmin__Email:-}" && -z "${Auth__FirstAdmin__Password:-}" ]]; then
+  export Auth__FirstAdmin__Email="admin@local.test"
+  export Auth__FirstAdmin__Password="Admin-Pass-1!"
+  USED_DEFAULT_ADMIN=1
+fi
+
+echo "==> Starting PostgreSQL via docker compose"
+docker compose up -d --wait
+
+if [[ ! -d frontend/node_modules ]]; then
+  echo "==> Installing frontend dependencies"
+  npm --prefix frontend ci
+fi
+
+API_PID=""
+FRONTEND_PID=""
+
+cleanup() {
+  local status=$?
+  trap - EXIT INT TERM
+  if [[ -n "$FRONTEND_PID" ]] && kill -0 "$FRONTEND_PID" 2>/dev/null; then
+    kill "$FRONTEND_PID" 2>/dev/null || true
+    wait "$FRONTEND_PID" 2>/dev/null || true
+  fi
+  if [[ -n "$API_PID" ]] && kill -0 "$API_PID" 2>/dev/null; then
+    kill "$API_PID" 2>/dev/null || true
+    wait "$API_PID" 2>/dev/null || true
+  fi
+  exit "$status"
+}
+trap cleanup EXIT INT TERM
+
+echo "==> Starting backend API on http://localhost:5080"
+dotnet run --project backend/src/TireScheduler.Api --launch-profile http &
+API_PID=$!
+
+READY_URL="http://localhost:5080/api/v1/health/ready"
+READY=0
+for _ in $(seq 1 60); do
+  if ! kill -0 "$API_PID" 2>/dev/null; then
+    echo "Error: backend API exited before becoming ready." >&2
+    wait "$API_PID" || true
+    exit 1
+  fi
+  if curl -sf "$READY_URL" >/dev/null 2>&1; then
+    READY=1
+    break
+  fi
+  sleep 1
+done
+
+if [[ "$READY" -ne 1 ]]; then
+  echo "Error: backend API did not become ready at $READY_URL within 60s." >&2
+  exit 1
+fi
+
+echo "==> Starting frontend dev server on http://localhost:5173"
+npm --prefix frontend run dev &
+FRONTEND_PID=$!
+
+echo ""
+echo "Ready:"
+echo "  App: http://localhost:5173"
+echo "  API: http://localhost:5080"
+if [[ "$USED_DEFAULT_ADMIN" -eq 1 ]]; then
+  echo "  First Admin (used only if database has no users yet): ${Auth__FirstAdmin__Email} / ${Auth__FirstAdmin__Password}"
+fi
+echo "Press Ctrl+C to stop API and frontend (PostgreSQL container stays running)."
+echo ""
+
+wait -n "$API_PID" "$FRONTEND_PID"
