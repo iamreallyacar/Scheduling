@@ -13,6 +13,7 @@ Give production planners at a single-plant tire manufacturer (roughly 15–25 ma
 - Bill of materials, material stock checks, and molds/crews as secondary constrained resources.
 - User management UI, single sign-on, audit trail, optimistic concurrency (`ETag`), CSV/PDF import/export, notifications, and ERP/MES integration.
 - Other personas beyond the production planner (shift supervisor shop-floor entry, sales quoting portal, plant-manager analytics).
+- Dark mode / theme switching, mobile-phone layouts (v2 targets laptop and desktop viewports ≥1280px), and heavy third-party CSS or UI component frameworks.
 
 ## Users
 
@@ -86,3 +87,25 @@ Give production planners at a single-plant tire manufacturer (roughly 15–25 ma
 - [x] All API errors return RFC 9457 problem details with stable machine-readable `code`, field-level validation maps (including nested paths such as `stages`), and a `correlationId` on 500s; forms keep entered values and display field/detail errors, and an app error boundary keeps navigation usable on render failures.
 - [x] Deterministic synthetic plant generator (`small`, `plant`, `stress` presets) and HTTP API loader populate empty plants and optionally schedule orders via ASAP proposals.
 - [x] Under the overloaded `stress` preset (25 machines × 2 weeks), engine operations finish under 100 ms and API schedule/dashboard reads finish under 500 ms.
+
+## Planned Requirements (v2 — Visual Polish & Adaptive Desktop Layout)
+
+Pure frontend visual and layout polish using lean, modern plain CSS (no backend/API changes, no new CSS frameworks, no dark mode). Targets laptop through wide desktop viewports while preserving all existing semantic HTML/ARIA roles and accessible behavior.
+
+### Slice 1 — Design System, App Shell & Hybrid Layout
+
+- [ ] Replace the monolithic `styles.css` with a modular light-mode CSS design system (tokens, typography, tabular numerals for times/quantities/percentages, cohesive neutral/semantic palette, and refined button, form, card, table, and alert styles).
+- [ ] Redesign the signed-in app shell (edge-to-edge header bar, clear active navigation state, user/role badge, clean sign-out) and Sign-in page card, paired with a hybrid responsive page-width system: comfortable centered bounded containers for standard/register/detail/form views and fluid full-width containers for wide timeline canvases across laptop (~1280px) through wide desktop (1920px+) screens.
+- [ ] Introduce reusable semantic status pills/badges (order statuses, lot statuses, `Late`, machine statuses `Down`/`Maintenance`/`Running`/`Idle`, and conflict indicators) without breaking existing semantic markup or accessible labels.
+
+### Slice 2 — Full-Width Schedule Timeline, Drawer Inspection & ASAP Preview
+
+- [ ] Switch the Schedule page to the fluid full-width layout so the timeline uses available screen width; give the timeline a horizontally scrollable viewport with readable minimum column widths, sticky machine/status columns, sticky time-scale header, and polished visuals for non-working shading, maintenance/breakdown bands, placement bars, conflict markers, proposed bars, and the current-time indicator.
+- [ ] Display timeline bar inspection (`LotPopover`) and lot placement/move (`PlacementForm`) in a side drawer / overlay panel so the timeline stays in view instead of being pushed down, and organize the toolbar, conflicts list, and collapsible unscheduled-lots queue cleanly across laptop and wide desktop screens.
+- [ ] Widen the ASAP proposal review (`AsapProposalReview` and `ProposalPreview`) so both the proposal table and its two-week timeline preview span a spacious, readable layout instead of the narrow form panel cap.
+
+### Slice 3 — Dashboard, Registers, Detail & Editor Polish
+
+- [ ] Upgrade `/dashboard` with a top KPI summary strip (overdue orders, due-soon orders, unscheduled lots, conflicted placements, down machines) linking directly to relevant views, paired with clean card-framed attention tables.
+- [ ] Polish the Orders list and Order detail pages (aligned filter toolbar, status pills, visual completion progress bar, structured metadata summary grid, and cleanly framed operations/lots/dependencies tables and action panels).
+- [ ] Polish the Machines register & detail pages (status pills, unavailability tables/forms), Products register & Routing editor (clean stage/dependency cards), and Plant Calendar (shift editor grid and holiday list) with consistent spacing, alignment, and table overflow handling across laptop and desktop widths.
