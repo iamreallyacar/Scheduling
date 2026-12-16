@@ -434,4 +434,21 @@ describe('timeline', () => {
     expect(within(popover).getByText('The broken rules are not known until the conflict list has loaded.')).toBeInTheDocument();
     expect(within(popover).queryByRole('list', { name: 'Broken rules' })).not.toBeInTheDocument();
   });
+
+  it('closes the inspection drawer when opening the placement form and closes the form when inspecting another bar', async () => {
+    stubScheduleApi({ user: plannerUser });
+    const user = userEvent.setup();
+    renderApp('/schedule');
+
+    await user.click(await screen.findByRole('button', { name: '! SO-1042/L3' }));
+    expect(screen.getByRole('dialog', { name: 'Order SO-1042, stage 2 Curing press, lot 3' })).toBeInTheDocument();
+
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Move...' }));
+    expect(await screen.findByRole('form', { name: /^Move lot/ })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'SO-1042/L2' }));
+    expect(screen.getByRole('dialog', { name: 'Order SO-1042, stage 1 Building machine, lot 2' })).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: /^Move lot/ })).not.toBeInTheDocument();
+  });
 });

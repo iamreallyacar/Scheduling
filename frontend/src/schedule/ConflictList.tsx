@@ -37,8 +37,9 @@ function ConflictTable({ placements, onMove, renderConflictLink }: ConflictListP
   const timeZone = usePlantTimeZone();
   return (
     <>
-      <p>Times in {timeZone}.</p>
-      <table aria-labelledby="conflicted-placements-heading">
+      <p className="schedule-section-note">Times in {timeZone}.</p>
+      <div className="table-scroll">
+        <table aria-labelledby="conflicted-placements-heading">
         <thead>
           <tr>
             <th scope="col">Order</th>
@@ -84,7 +85,8 @@ function ConflictTable({ placements, onMove, renderConflictLink }: ConflictListP
             </tr>
           ))}
         </tbody>
-      </table>
+        </table>
+      </div>
     </>
   );
 }

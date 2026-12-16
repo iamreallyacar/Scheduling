@@ -63,17 +63,21 @@ export function AsapProposalReview({ order, onClose }: AsapProposalReviewProps) 
   };
 
   return (
-    <section className="panel" aria-label={title}>
+    <section className="panel panel-wide asap-review" aria-label={title}>
       <h2>{title}</h2>
-      <p>
+      <p className="asap-review-meta">
         Product {order.product.code} {order.product.name}, quantity {order.quantity}, due {order.dueDate}. Times in {timeZone}.
       </p>
-      <TextField label="Not before" name="notBefore" type="datetime-local" step={START_GRID_STEP_SECONDS} value={notBefore} onChange={setNotBefore} problem={proposalProblem} />
-      <p>Empty means now.</p>
-      <div className="form-actions">
-        <button type="button" disabled={proposal.isFetching} onClick={recalculate}>
-          Recalculate
-        </button>
+      <div className="asap-review-controls">
+        <div className="asap-review-field">
+          <TextField label="Not before" name="notBefore" type="datetime-local" step={START_GRID_STEP_SECONDS} value={notBefore} onChange={setNotBefore} problem={proposalProblem} />
+          <p className="asap-review-hint">Empty means now.</p>
+        </div>
+        <div className="form-actions">
+          <button type="button" disabled={proposal.isFetching} onClick={recalculate}>
+            Recalculate
+          </button>
+        </div>
       </div>
       {proposal.isPending && <p className="page-message">Loading…</p>}
       <ProblemSummary problem={proposalProblem} />
@@ -126,37 +130,43 @@ function ProposalContent({ proposal, order, commitDisabled, isTimeChanged, onCom
 
   return (
     <>
-      <table aria-label="Proposal">
-        <thead>
-          <tr>
-            <th scope="col">Seq</th>
-            <th scope="col">Stage</th>
-            <th scope="col">Lot</th>
-            <th scope="col">Machine</th>
-            <th scope="col">Start</th>
-            <th scope="col">End</th>
-            <th scope="col">Note</th>
-          </tr>
-        </thead>
-        <tbody>
-          {proposal.lots.map((lot) => (
-            <tr key={lot.lotId}>
-              <td>{lot.sequenceNo}</td>
-              <td>{lot.resourceType.name}</td>
-              <td>{lot.lotNo}</td>
-              <td>{lot.resource.name}</td>
-              <td>{formatPlantTime(lot.plannedStart, timeZone)}</td>
-              <td>{formatPlantTime(lot.plannedEnd, timeZone)}</td>
-              <td>{lot.isProposed ? 'Proposed' : 'Already placed'}</td>
+      <div className="table-scroll">
+        <table aria-label="Proposal">
+          <thead>
+            <tr>
+              <th scope="col">Seq</th>
+              <th scope="col">Stage</th>
+              <th scope="col">Lot</th>
+              <th scope="col">Machine</th>
+              <th scope="col">Start</th>
+              <th scope="col">End</th>
+              <th scope="col">Note</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {proposal.lots.map((lot) => (
+              <tr key={lot.lotId}>
+                <td>{lot.sequenceNo}</td>
+                <td>{lot.resourceType.name}</td>
+                <td>{lot.lotNo}</td>
+                <td>{lot.resource.name}</td>
+                <td>{formatPlantTime(lot.plannedStart, timeZone)}</td>
+                <td>{formatPlantTime(lot.plannedEnd, timeZone)}</td>
+                <td>{lot.isProposed ? 'Proposed' : 'Already placed'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <h3>Preview (machines used by this order)</h3>
-      <ProposalPreview proposal={proposal} orderNo={order.orderNo} />
-      <p>{`Order would finish ${formatPlantTime(proposal.finishesAt, timeZone)}, due ${order.dueDate}: ${proposal.wouldBeLate ? 'late' : 'on time'}`}</p>
-      {isTimeChanged && <p className="page-message">Recalculate to use the new time</p>}
-      <p>Nothing is saved until you commit. Existing placements are never moved.</p>
+      <div className="asap-preview-wrap">
+        <ProposalPreview proposal={proposal} orderNo={order.orderNo} />
+      </div>
+      <div className="asap-review-summary">
+        <p>{`Order would finish ${formatPlantTime(proposal.finishesAt, timeZone)}, due ${order.dueDate}: ${proposal.wouldBeLate ? 'late' : 'on time'}`}</p>
+        {isTimeChanged && <p className="page-message">Recalculate to use the new time</p>}
+        <p className="asap-review-hint">Nothing is saved until you commit. Existing placements are never moved.</p>
+      </div>
       <div className="form-actions">
         <button type="button" disabled={commitDisabled} onClick={onCommit}>
           {`Commit ${String(proposedCount)} placements`}

@@ -27,13 +27,15 @@ export function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/orders" element={<OrderListPage />} />
             <Route path="/orders/:orderId" element={<OrderPage />} />
-            <Route path="/schedule" element={<SchedulePage />} />
             <Route path="/machines" element={<MachineRegisterPage />} />
             <Route path="/machines/:machineId" element={<MachinePage />} />
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/products" element={<ProductRegisterPage />} />
             <Route path="/products/:productId/routing" element={<RoutingPage />} />
             <Route path="*" element={<NotFoundPage />} />
+          </Route>
+          <Route element={<PageFrame width="wide" />}>
+            <Route path="/schedule" element={<SchedulePage />} />
           </Route>
         </Route>
       </Route>

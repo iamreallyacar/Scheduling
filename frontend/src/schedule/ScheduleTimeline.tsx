@@ -65,21 +65,23 @@ export function ScheduleTimeline({ view, nowMs, onMove, ...rangeActions }: Sched
           return (
             <>
               {selectedBar !== undefined && (
-                <LotPopover
-                  bar={selectedBar}
-                  violations={conflictsByPlacement === null ? null : (conflictsByPlacement.get(selectedBar.placement.placementId) ?? NO_VIOLATIONS)}
-                  renderConflictLink={renderConflictLink}
-                  onMove={
-                    onMove === null
-                      ? null
-                      : () => {
-                          onMove(placementTargetOf(selectedBar.placement, selectedBar.resource.id));
-                        }
-                  }
-                  onClose={() => {
-                    view.setSelectedPlacementId(null);
-                  }}
-                />
+                <div className="schedule-drawer schedule-drawer-inspect">
+                  <LotPopover
+                    bar={selectedBar}
+                    violations={conflictsByPlacement === null ? null : (conflictsByPlacement.get(selectedBar.placement.placementId) ?? NO_VIOLATIONS)}
+                    renderConflictLink={renderConflictLink}
+                    onMove={
+                      onMove === null
+                        ? null
+                        : () => {
+                            onMove(placementTargetOf(selectedBar.placement, selectedBar.resource.id));
+                          }
+                    }
+                    onClose={() => {
+                      view.setSelectedPlacementId(null);
+                    }}
+                  />
+                </div>
               )}
               <TimelineChart
                 timeline={shownTimeline}

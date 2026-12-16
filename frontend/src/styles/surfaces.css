@@ -64,6 +64,78 @@ tbody th {
   box-shadow: var(--shadow-sm);
 }
 
+.panel-wide {
+  width: 100%;
+  max-width: none;
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.table-scroll > table {
+  margin-bottom: 0;
+}
+
+/* ASAP proposal review layout */
+.asap-review {
+  margin-bottom: var(--space-6);
+}
+
+.asap-review-meta {
+  margin-bottom: var(--space-4);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.asap-review-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.asap-review-field {
+  min-width: 16rem;
+}
+
+.asap-review-field .field {
+  margin-bottom: var(--space-1);
+}
+
+.asap-review-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.asap-review-controls .form-actions {
+  margin-top: 0;
+  margin-bottom: 1.35rem;
+}
+
+.asap-preview-wrap {
+  margin-bottom: var(--space-4);
+}
+
+.asap-review-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  font-size: var(--text-sm);
+}
+
+.asap-review-summary p {
+  margin: 0;
+}
+
 .panel fieldset {
   margin: var(--space-4) 0;
   padding: var(--space-4);

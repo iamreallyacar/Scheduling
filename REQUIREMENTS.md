@@ -100,9 +100,9 @@ Pure frontend visual and layout polish using lean, modern plain CSS (no backend/
 
 ### Slice 2 — Full-Width Schedule Timeline, Drawer Inspection & ASAP Preview
 
-- [ ] Switch the Schedule page to the fluid full-width layout so the timeline uses available screen width; give the timeline a horizontally scrollable viewport with readable minimum column widths, sticky machine/status columns, sticky time-scale header, and polished visuals for non-working shading, maintenance/breakdown bands, placement bars, conflict markers, proposed bars, and the current-time indicator.
-- [ ] Display timeline bar inspection (`LotPopover`) and lot placement/move (`PlacementForm`) in a side drawer / overlay panel so the timeline stays in view instead of being pushed down, and organize the toolbar, conflicts list, and collapsible unscheduled-lots queue cleanly across laptop and wide desktop screens.
-- [ ] Widen the ASAP proposal review (`AsapProposalReview` and `ProposalPreview`) so both the proposal table and its two-week timeline preview span a spacious, readable layout instead of the narrow form panel cap.
+- [x] Switch the Schedule page to the fluid full-width layout so the timeline uses available screen width; give the timeline a horizontally scrollable viewport with readable minimum column widths, sticky machine/status columns, sticky time-scale header, and polished visuals for non-working shading, maintenance/breakdown bands, placement bars, conflict markers, proposed bars, and the current-time indicator.
+- [x] Display timeline bar inspection (`LotPopover`) and lot placement/move (`PlacementForm`) in a side drawer / overlay panel so the timeline stays in view instead of being pushed down, and organize the toolbar, conflicts list, and collapsible unscheduled-lots queue cleanly across laptop and wide desktop screens.
+- [x] Widen the ASAP proposal review (`AsapProposalReview` and `ProposalPreview`) so both the proposal table and its two-week timeline preview span a spacious, readable layout instead of the narrow form panel cap.
 
 ### Slice 3 — Dashboard, Registers, Detail & Editor Polish
 

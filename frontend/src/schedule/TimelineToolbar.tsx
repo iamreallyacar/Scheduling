@@ -31,20 +31,22 @@ export function TimelineToolbar(props: TimelineToolbarProps) {
   const resourceTypeFieldId = useId();
   return (
     <div className="timeline-toolbar">
-      <div className="form-actions">
-        <button type="button" onClick={props.onPrevious}>
-          {'< Prev'}
-        </button>
-        <button type="button" onClick={props.onToday}>
-          Today
-        </button>
-        <button type="button" onClick={props.onNext}>
-          {'Next >'}
-        </button>
-        <span>{firstDay === lastDay ? formatPlantDate(firstDay) : `${formatPlantDate(firstDay)} - ${formatPlantDate(lastDay)}`}</span>
-        <span>Times in {timeZone}</span>
+      <div className="timeline-toolbar-group">
+        <div className="timeline-nav-buttons">
+          <button type="button" onClick={props.onPrevious}>
+            {'< Prev'}
+          </button>
+          <button type="button" onClick={props.onToday}>
+            Today
+          </button>
+          <button type="button" onClick={props.onNext}>
+            {'Next >'}
+          </button>
+        </div>
+        <span className="timeline-range-label">{firstDay === lastDay ? formatPlantDate(firstDay) : `${formatPlantDate(firstDay)} - ${formatPlantDate(lastDay)}`}</span>
+        <span className="timeline-tz-label">Times in {timeZone}</span>
       </div>
-      <div className="form-actions">
+      <div className="timeline-toolbar-group">
         <fieldset className="inline-fieldset">
           <legend>Zoom</legend>
           {TIMELINE_ZOOMS.map((zoomOption) => (

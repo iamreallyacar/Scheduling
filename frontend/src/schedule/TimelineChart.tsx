@@ -44,7 +44,8 @@ export function TimelineChart({ timeline, firstDay, zoom, nowMs, conflictedPlace
   const nowIsShown = range.startMs <= nowMs && nowMs < range.endMs;
 
   return (
-    <table aria-label="Timeline" className="timeline">
+    <div className="timeline-viewport">
+      <table aria-label="Timeline" className="timeline" data-zoom={zoom}>
       <thead>
         <tr>
           <th scope="col">Machine</th>
@@ -65,7 +66,7 @@ export function TimelineChart({ timeline, firstDay, zoom, nowMs, conflictedPlace
         <tbody key={resourceType.id}>
           <tr>
             <th scope="rowgroup" colSpan={3} className="timeline-group">
-              {resourceType.name}
+              <span className="timeline-group-label">{resourceType.name}</span>
             </th>
           </tr>
           {resourceType.resources.map((resource) => (
@@ -82,7 +83,8 @@ export function TimelineChart({ timeline, firstDay, zoom, nowMs, conflictedPlace
           ))}
         </tbody>
       ))}
-    </table>
+      </table>
+    </div>
   );
 }
 

@@ -15,7 +15,8 @@ export function UnscheduledLotQueue({ onPlace }: { onPlace: ((target: PlacementT
           {lots.length === 0 ? (
             <p className="page-message">Every lot is placed.</p>
           ) : (
-            <table aria-labelledby="unscheduled-lots-heading">
+            <div className="table-scroll">
+              <table aria-labelledby="unscheduled-lots-heading">
               <thead>
                 <tr>
                   <th scope="col">Order</th>
@@ -55,7 +56,8 @@ export function UnscheduledLotQueue({ onPlace }: { onPlace: ((target: PlacementT
                   </tr>
                 ))}
               </tbody>
-            </table>
+              </table>
+            </div>
           )}
         </>
       )}

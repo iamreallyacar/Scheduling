@@ -19,9 +19,11 @@ const DAY_ZOOM = 'day';
 /** The schedule of the live version: the timeline, the conflicted placements and the lots that wait for placement. A Planner places and moves them. */
 export function SchedulePage() {
   return (
-    <section aria-labelledby="schedule-heading">
-      <h1 id="schedule-heading">Schedule</h1>
-      <p>Version: Live</p>
+    <section aria-labelledby="schedule-heading" className="schedule-page">
+      <div className="schedule-header">
+        <h1 id="schedule-heading">Schedule</h1>
+        <p className="schedule-version">Version: Live</p>
+      </div>
       <ScheduleOfRange />
     </section>
   );
@@ -81,36 +83,53 @@ interface ScheduleContentProps {
 
 function ScheduleContent({ nowMs, firstDay, zoom, ...rangeActions }: ScheduleContentProps) {
   const { canPlan } = useSignedInUser();
-  const timelineView = useTimelineView(firstDay, zoom);
   const [lotInForm, setLotInForm] = useState<PlacementTarget | null>(null);
+  const timelineView = useTimelineView(firstDay, zoom, () => {
+    setLotInForm(null);
+  });
   const [queueHidden, setQueueHidden] = useState(false);
-  const openForm = canPlan ? setLotInForm : null;
+  const openForm = canPlan
+    ? (target: PlacementTarget) => {
+        timelineView.setSelectedPlacementId(null);
+        setLotInForm(target);
+      }
+    : null;
 
   return (
     <>
       {lotInForm !== null && (
-        <PlacementForm
-          // A new key gives the form fresh state when another lot is chosen.
-          key={lotInForm.lotId}
-          target={lotInForm}
-          renderConflictLink={timelineView.renderConflictLink}
-          onClose={() => {
-            setLotInForm(null);
-          }}
-        />
+        <div className="schedule-drawer schedule-drawer-form">
+          <PlacementForm
+            // A new key gives the form fresh state when another lot is chosen.
+            key={lotInForm.lotId}
+            target={lotInForm}
+            renderConflictLink={timelineView.renderConflictLink}
+            onClose={() => {
+              setLotInForm(null);
+            }}
+          />
+        </div>
       )}
       <ScheduleTimeline view={timelineView} nowMs={nowMs} onMove={openForm} {...rangeActions} />
-      <ConflictList onMove={openForm} renderConflictLink={timelineView.renderConflictLink} />
-      <button
-        type="button"
-        className="queue-toggle"
-        onClick={() => {
-          setQueueHidden(!queueHidden);
-        }}
-      >
-        {queueHidden ? 'Show queue' : 'Hide queue'}
-      </button>
-      {!queueHidden && <UnscheduledLotQueue onPlace={openForm} />}
+      <div className="schedule-lower">
+        <div className="schedule-section">
+          <ConflictList onMove={openForm} renderConflictLink={timelineView.renderConflictLink} />
+        </div>
+        <div className="schedule-section">
+          <div className="schedule-queue-controls">
+            <button
+              type="button"
+              className="queue-toggle"
+              onClick={() => {
+                setQueueHidden(!queueHidden);
+              }}
+            >
+              {queueHidden ? 'Show queue' : 'Hide queue'}
+            </button>
+          </div>
+          {!queueHidden && <UnscheduledLotQueue onPlace={openForm} />}
+        </div>
+      </div>
     </>
   );
 }
