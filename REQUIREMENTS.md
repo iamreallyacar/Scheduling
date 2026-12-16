@@ -94,9 +94,9 @@ Pure frontend visual and layout polish using lean, modern plain CSS (no backend/
 
 ### Slice 1 — Design System, App Shell & Hybrid Layout
 
-- [ ] Replace the monolithic `styles.css` with a modular light-mode CSS design system (tokens, typography, tabular numerals for times/quantities/percentages, cohesive neutral/semantic palette, and refined button, form, card, table, and alert styles).
-- [ ] Redesign the signed-in app shell (edge-to-edge header bar, clear active navigation state, user/role badge, clean sign-out) and Sign-in page card, paired with a hybrid responsive page-width system: comfortable centered bounded containers for standard/register/detail/form views and fluid full-width containers for wide timeline canvases across laptop (~1280px) through wide desktop (1920px+) screens.
-- [ ] Introduce reusable semantic status pills/badges (order statuses, lot statuses, `Late`, machine statuses `Down`/`Maintenance`/`Running`/`Idle`, and conflict indicators) without breaking existing semantic markup or accessible labels.
+- [x] Replace the monolithic `styles.css` with a modular light-mode CSS design system (tokens, typography, tabular numerals for times/quantities/percentages, cohesive neutral/semantic palette, and refined button, form, card, table, and alert styles).
+- [x] Redesign the signed-in app shell (edge-to-edge header bar, clear active navigation state, user/role badge, clean sign-out) and Sign-in page card, paired with a hybrid responsive page-width system: comfortable centered bounded containers for standard/register/detail/form views and fluid full-width containers for wide timeline canvases across laptop (~1280px) through wide desktop (1920px+) screens.
+- [x] Introduce reusable semantic status pills/badges (order statuses, lot statuses, `Late`, machine statuses `Down`/`Maintenance`/`Running`/`Idle`, and conflict indicators) without breaking existing semantic markup or accessible labels.
 
 ### Slice 2 — Full-Width Schedule Timeline, Drawer Inspection & ASAP Preview
 

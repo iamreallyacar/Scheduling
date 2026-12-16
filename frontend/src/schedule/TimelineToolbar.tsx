@@ -79,6 +79,7 @@ export function TimelineToolbar(props: TimelineToolbarProps) {
         {conflictCount !== null && (
           <button
             type="button"
+            className={conflictCount > 0 ? 'conflict-toggle has-conflicts' : 'conflict-toggle'}
             aria-pressed={onlyConflicted}
             onClick={() => {
               props.onOnlyConflicted(!onlyConflicted);

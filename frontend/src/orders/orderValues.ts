@@ -1,4 +1,5 @@
 import type { LotStatus, OrderPriority, OrderStatus } from '../api/generated';
+import type { StatusTone } from '../shell/StatusPill';
 
 // The values the API uses for order status and priority, in the order the page lists them.
 export const ORDER_STATUSES: readonly OrderStatus[] = ['Pending', 'Scheduled', 'InProgress', 'Completed', 'Cancelled'];
@@ -17,6 +18,22 @@ export const LOT_STATUS_LABELS: Record<LotStatus, string> = {
   InProgress: 'In Progress',
   Completed: 'Completed',
   Cancelled: 'Cancelled',
+};
+
+export const ORDER_STATUS_TONES: Record<OrderStatus, StatusTone> = {
+  Pending: 'neutral',
+  Scheduled: 'info',
+  InProgress: 'active',
+  Completed: 'success',
+  Cancelled: 'muted',
+};
+
+export const LOT_STATUS_TONES: Record<LotStatus, StatusTone> = {
+  Unscheduled: 'neutral',
+  Scheduled: 'info',
+  InProgress: 'active',
+  Completed: 'success',
+  Cancelled: 'muted',
 };
 
 export const ORDER_PRIORITIES: readonly OrderPriority[] = ['Low', 'Normal', 'High'];

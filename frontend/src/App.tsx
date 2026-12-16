@@ -13,6 +13,7 @@ import { RoutingPage } from './routing/RoutingPage';
 import { SchedulePage } from './schedule/SchedulePage';
 import { AppShell } from './shell/AppShell';
 import { NotFoundPage } from './shell/NotFoundPage';
+import { PageFrame } from './shell/PageFrame';
 
 // Routes per module area.
 export function App() {
@@ -21,17 +22,19 @@ export function App() {
       <Route path={SIGN_IN_PATH} element={<SignInPage />} />
       <Route element={<RequireSession />}>
         <Route element={<AppShell />}>
-          <Route index element={<Navigate to="/dashboard" replace />} />
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/orders" element={<OrderListPage />} />
-          <Route path="/orders/:orderId" element={<OrderPage />} />
-          <Route path="/schedule" element={<SchedulePage />} />
-          <Route path="/machines" element={<MachineRegisterPage />} />
-          <Route path="/machines/:machineId" element={<MachinePage />} />
-          <Route path="/calendar" element={<CalendarPage />} />
-          <Route path="/products" element={<ProductRegisterPage />} />
-          <Route path="/products/:productId/routing" element={<RoutingPage />} />
-          <Route path="*" element={<NotFoundPage />} />
+          <Route element={<PageFrame width="standard" />}>
+            <Route index element={<Navigate to="/dashboard" replace />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/orders" element={<OrderListPage />} />
+            <Route path="/orders/:orderId" element={<OrderPage />} />
+            <Route path="/schedule" element={<SchedulePage />} />
+            <Route path="/machines" element={<MachineRegisterPage />} />
+            <Route path="/machines/:machineId" element={<MachinePage />} />
+            <Route path="/calendar" element={<CalendarPage />} />
+            <Route path="/products" element={<ProductRegisterPage />} />
+            <Route path="/products/:productId/routing" element={<RoutingPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
         </Route>
       </Route>
     </Routes>

@@ -1,7 +1,8 @@
 import type { TimelineResourceResponse, TimelineResponse } from '../api/generated';
 import { DISPLAY_LOCALE, formatPlantTime, plantLocalToUtc } from '../calendar/plantClock';
 import { usePlantTimeZone } from '../calendar/plantTimeZone';
-import { RESOURCE_STATUS_LABELS, UNAVAILABILITY_KIND_LABELS } from '../machines/machineValues';
+import { MachineStatusPill } from '../machines/MachineStatusPill';
+import { UNAVAILABILITY_KIND_LABELS } from '../machines/machineValues';
 import { addDays, DAYS_SHOWN, type TimelineZoom } from './timelineRange';
 
 /** A placement that is not stored yet, drawn apart from the stored ones. */
@@ -100,7 +101,9 @@ function MachineRow({ resource, range, nowLineMs, conflictedPlacementIds, select
   return (
     <tr>
       <th scope="row">{resource.isActive ? resource.name : `${resource.name} (inactive)`}</th>
-      <td>{RESOURCE_STATUS_LABELS[resource.status]}</td>
+      <td>
+        <MachineStatusPill status={resource.status} />
+      </td>
       <td className="timeline-lane-cell">
         <div className="timeline-lane">
           {nonWorkingSpans(resource, range).map(([startMs, endMs]) => (
@@ -125,10 +128,20 @@ function MachineRow({ resource, range, nowLineMs, conflictedPlacementIds, select
               style: spanStyle(range, Date.parse(placement.plannedStart), Date.parse(placement.plannedEnd)),
               title: `${formatPlantTime(placement.plannedStart, timeZone)} - ${formatPlantTime(placement.plannedEnd, timeZone)}`,
             };
-            const label = `${isConflicted ? '! ' : ''}${placement.orderNo}/L${String(placement.lotNo)}`;
+            const barLabel = `${placement.orderNo}/L${String(placement.lotNo)}`;
+            const barContent = (
+              <>
+                {isConflicted && (
+                  <>
+                    <span className="conflict-mark">!</span>{' '}
+                  </>
+                )}
+                {barLabel}
+              </>
+            );
             return onSelect === null ? (
               <span key={placement.placementId} {...barProps}>
-                {label}
+                {barContent}
               </span>
             ) : (
               <button
@@ -140,7 +153,7 @@ function MachineRow({ resource, range, nowLineMs, conflictedPlacementIds, select
                   onSelect(placement.placementId);
                 }}
               >
-                {label}
+                {barContent}
               </button>
             );
           })}

@@ -37,16 +37,21 @@ export function SignInPage() {
 
   return (
     <main className="sign-in">
-      <h1>Tire Production Scheduler</h1>
-      <form onSubmit={submit} noValidate>
-        <h2>Sign in</h2>
-        <ProblemSummary problem={problem} />
-        <TextField label="Email" name="email" type="email" autoComplete="username" value={email} onChange={setEmail} problem={problem} />
-        <TextField label="Password" name="password" type="password" autoComplete="current-password" value={password} onChange={setPassword} problem={problem} />
-        <button type="submit" disabled={signInMutation.isPending}>
-          Sign in
-        </button>
-      </form>
+      <div className="sign-in-card">
+        <div className="sign-in-brand">
+          <h1>Tire Production Scheduler</h1>
+          <p className="sign-in-subtitle">Production planning workspace</p>
+        </div>
+        <form onSubmit={submit} noValidate>
+          <h2>Sign in</h2>
+          <ProblemSummary problem={problem} />
+          <TextField label="Email" name="email" type="email" autoComplete="username" value={email} onChange={setEmail} problem={problem} />
+          <TextField label="Password" name="password" type="password" autoComplete="current-password" value={password} onChange={setPassword} problem={problem} />
+          <button type="submit" disabled={signInMutation.isPending}>
+            Sign in
+          </button>
+        </form>
+      </div>
     </main>
   );
 }

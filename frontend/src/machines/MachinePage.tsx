@@ -6,7 +6,7 @@ import { usePlantTimeZone } from '../calendar/plantTimeZone';
 import { QueryResult } from '../forms/QueryResult';
 import { NotFoundPage } from '../shell/NotFoundPage';
 import { useMachine, useUnavailabilities } from './machineQueries';
-import { RESOURCE_STATUS_LABELS } from './machineValues';
+import { MachineStatusPill } from './MachineStatusPill';
 import { UnavailabilityForm } from './UnavailabilityForm';
 import { UnavailabilityTable } from './UnavailabilityTable';
 
@@ -47,7 +47,9 @@ function LoadedMachine({ machine }: { machine: ResourceViewResponse }) {
         <dt>Active</dt>
         <dd>{machine.isActive ? 'Yes' : 'No'}</dd>
         <dt>Status</dt>
-        <dd>{RESOURCE_STATUS_LABELS[machine.status]}</dd>
+        <dd>
+          <MachineStatusPill status={machine.status} />
+        </dd>
       </dl>
       <h2>Unavailability</h2>
       <QueryResult query={unavailabilities}>

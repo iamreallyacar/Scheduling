@@ -37,20 +37,23 @@ export function AppShell() {
           <NavLink to="/calendar">Calendar</NavLink>
           <NavLink to="/products">Products</NavLink>
         </nav>
-        <span className="app-user">
-          {user.name} ({user.role})
-        </span>
-        <button
-          type="button"
-          disabled={signOutMutation.isPending}
-          onClick={() => {
-            signOutMutation.mutate();
-          }}
-        >
-          Sign out
-        </button>
+        <div className="app-header-actions">
+          <span className="app-user" data-role={user.role.toLowerCase()}>
+            {user.name} ({user.role})
+          </span>
+          <button
+            type="button"
+            className="app-sign-out"
+            disabled={signOutMutation.isPending}
+            onClick={() => {
+              signOutMutation.mutate();
+            }}
+          >
+            Sign out
+          </button>
+        </div>
       </header>
-      <main>
+      <main className="app-main">
         <ProblemSummary problem={problemOf(signOutMutation.error)} />
         {/* Keyed by address, so leaving a failed page by the navigation shows the next page. */}
         <PageErrorBoundary key={location.pathname}>

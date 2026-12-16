@@ -26,7 +26,7 @@ export function ViolationList({ violations, renderConflictLink }: ViolationListP
           <li key={`${violation.code}-${violation.conflict.type}-${String(violation.conflict.id)}`}>
             {violation.detail}
             {violation.earliestAllowedStart !== null && ` Earliest allowed start: ${formatPlantTime(violation.earliestAllowedStart, timeZone)}.`}{' '}
-            <code>{violation.code}</code>
+            <code className="conflict-code">{violation.code}</code>
             {conflictLink !== null && <> {conflictLink}</>}
           </li>
         );

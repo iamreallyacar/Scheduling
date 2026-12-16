@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import type { RuleViolation } from '../api/problem';
-import { LOT_STATUS_LABELS, STARTED_LOT_NOTE } from '../orders/orderValues';
+import { LOT_STATUS_LABELS, LOT_STATUS_TONES, STARTED_LOT_NOTE } from '../orders/orderValues';
+import { StatusPill } from '../shell/StatusPill';
 import { formatPlantTime } from '../calendar/plantClock';
 import { usePlantTimeZone } from '../calendar/plantTimeZone';
 import { lotTitle } from './lotTitle';
@@ -40,7 +41,11 @@ export function LotPopover({ bar, violations, renderConflictLink, onMove, onClos
         <dt>Planned</dt>
         <dd>{`${formatPlantTime(placement.plannedStart, timeZone)} - ${formatPlantTime(placement.plannedEnd, timeZone)}`}</dd>
         <dt>Status</dt>
-        <dd>{`${LOT_STATUS_LABELS[placement.status]}, order ${placement.orderIsLate ? 'late' : 'on time'}`}</dd>
+        <dd>
+          <StatusPill tone={placement.orderIsLate ? 'danger' : LOT_STATUS_TONES[placement.status]}>
+            {`${LOT_STATUS_LABELS[placement.status]}, order ${placement.orderIsLate ? 'late' : 'on time'}`}
+          </StatusPill>
+        </dd>
       </dl>
       {violations === null ? (
         <p className="page-message">The broken rules are not known until the conflict list has loaded.</p>

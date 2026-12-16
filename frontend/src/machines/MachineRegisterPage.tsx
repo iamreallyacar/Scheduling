@@ -9,7 +9,7 @@ import { ProblemSummary } from '../forms/ProblemSummary';
 import { QueryResult } from '../forms/QueryResult';
 import { MachineForm } from './MachineForm';
 import { useMachines, useResourceTypes, type MachineFilter } from './machineQueries';
-import { RESOURCE_STATUS_LABELS } from './machineValues';
+import { MachineStatusPill } from './MachineStatusPill';
 import { MachineTypesPanel } from './MachineTypesPanel';
 
 const ANY = '';
@@ -149,7 +149,9 @@ function MachineTable({ machines, canEdit, onEdit, onDelete }: MachineTableProps
             <td>{machine.resourceType.name}</td>
             <td>{machine.calendar.name}</td>
             <td>{machine.isActive ? 'Yes' : 'No'}</td>
-            <td>{RESOURCE_STATUS_LABELS[machine.status]}</td>
+            <td>
+              <MachineStatusPill status={machine.status} />
+            </td>
             {canEdit && (
               <td className="row-actions">
                 <button

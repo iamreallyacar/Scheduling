@@ -3,7 +3,8 @@ import { PlantTime } from '../calendar/PlantTime';
 import { lotTitle } from '../schedule/lotTitle';
 import type { PlacementTarget } from '../schedule/placementTarget';
 import type { ProgressTarget } from './LotProgressForm';
-import { LOT_STATUS_LABELS, STARTED_LOT_NOTE } from './orderValues';
+import { LotStatusPill } from './OrderStatusText';
+import { STARTED_LOT_NOTE } from './orderValues';
 
 /** What a Planner can open for a lot. */
 interface LotActions {
@@ -75,7 +76,9 @@ export function OrderTables({ order, lotActions }: OrderTablesProps) {
                 <td>{lot.lotNo}</td>
                 <td>{lot.quantity}</td>
                 <td>{lot.durationMinutes}</td>
-                <td>{LOT_STATUS_LABELS[lot.status]}</td>
+                <td>
+                  <LotStatusPill status={lot.status} />
+                </td>
                 <td>{lot.placement?.resource.name}</td>
                 <td>{lot.placement !== null && <PlantTime value={lot.placement.plannedStart} />}</td>
                 <td>{lot.placement !== null && <PlantTime value={lot.placement.plannedEnd} />}</td>
