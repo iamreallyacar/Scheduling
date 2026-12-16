@@ -5,10 +5,10 @@ public class LoaderException(string message, Exception? inner = null) : Exceptio
 
 public sealed class LoaderUsageException(string message) : LoaderException(message);
 
-// AC-158.
+// Raised when the target plant already contains data.
 public sealed class PlantNotEmptyException(string message) : LoaderException(message);
 
-// AC-159: the API answered a request with an error.
+// The API answered a request with an error.
 // The request is its method and path, for example "POST /api/v1/products".
 public sealed class ApiRejectedException(string request, int status, string? code, string? detail)
     : LoaderException($"{request} was rejected with {status} {code ?? "(no code)"}: {detail ?? "(no detail)"}")

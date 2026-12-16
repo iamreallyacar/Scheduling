@@ -4,9 +4,9 @@ using System.Text.Json.Serialization;
 
 namespace TireScheduler.PlantLoader;
 
-// Talks to /api/v1 the way the frontend does (API.md section "Sign-in and anti-forgery"): one
+// Talks to /api/v1 the way the frontend does: one
 // session cookie, kept by the HttpClient's handler, and the anti-forgery token on every write.
-// Every answer that is not a success stops the loader (AC-159).
+// Every answer that is not a success stops the loader.
 internal sealed class SchedulerApiClient(HttpClient client)
 {
     private const string ApiBase = "/api/v1";

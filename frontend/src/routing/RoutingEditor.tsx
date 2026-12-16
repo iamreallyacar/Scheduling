@@ -25,7 +25,7 @@ interface RoutingEditorProps {
 
 const NOTHING_CHOSEN = '';
 
-// Stages and dependencies are edited together and saved as a whole (AC-34). Field names are
+// Stages and dependencies are edited together and saved as a whole. Field names are
 // the paths the API uses in `errors`, so each message lands next to its field.
 export function RoutingEditor({ productId, routing, resourceTypes }: RoutingEditorProps) {
   const [draft, setDraft] = useState(() => draftFromRouting(routing));

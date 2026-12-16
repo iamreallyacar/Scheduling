@@ -2,7 +2,7 @@ namespace TireScheduler.Engine;
 
 // The earliest start that passes Validate on each candidate resource, and the best of them
 // (engine README, section "Earliest slot search"). Only the points where a start can first become
-// feasible are tried, and one context checks them all, so the search repeats no rule (DEC-47).
+// feasible are tried, and one context checks them all, so the search repeats no rule.
 public static class EarliestSlot
 {
     public static EarliestSlotResult Find(ScheduleSnapshot snapshot, EarliestSlotRequest request)
@@ -19,7 +19,7 @@ public static class EarliestSlot
             ? [.. resourceIds.Select(index.Resource)]
             : [.. snapshot.Resources.Where(resource => resource.IsActive && resource.ResourceTypeId == lot.ResourceTypeId)];
 
-        // R8 holds the lot back everywhere, which is a rejection rather than "no slot" (AC-124).
+        // R8 holds the lot back everywhere, which is a rejection rather than "no slot".
         IReadOnlyList<RuleViolation> lotViolations = PlacementContext.LotViolations(lot);
         if (lotViolations.Count > 0)
         {
@@ -82,7 +82,7 @@ public static class EarliestSlot
         return null;
     }
 
-    // A placement starts on a whole minute (A40, A45).
+    // A placement starts on a whole minute.
     private static DateTimeOffset NextWholeMinute(DateTimeOffset instant)
     {
         long ticksIntoMinute = instant.UtcTicks % TimeSpan.TicksPerMinute;
@@ -91,11 +91,11 @@ public static class EarliestSlot
 }
 
 // No resources means every active resource of the lot's type. The horizon is the caller's
-// setting (A45).
+// setting.
 public sealed record EarliestSlotRequest(int LotId, IReadOnlyList<int>? ResourceIds, DateTimeOffset NotBefore, TimeSpan Horizon);
 
 public sealed record FoundSlot(int ResourceId, DateTimeOffset PlannedStart, DateTimeOffset PlannedEnd);
 
-// Violations are the R8 rejections of the lot itself (AC-124). Without them, a missing slot means
+// Violations are the R8 rejections of the lot itself. Without them, a missing slot means
 // that nothing fits within the horizon (slot.none).
 public sealed record EarliestSlotResult(FoundSlot? Slot, IReadOnlyList<RuleViolation> Violations);

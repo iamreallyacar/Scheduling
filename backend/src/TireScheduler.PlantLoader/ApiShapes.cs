@@ -1,7 +1,7 @@
 namespace TireScheduler.PlantLoader;
 
 // The loader's own copies of the request and answer shapes it uses. They are kept small and
-// checked against the real API by the loader's API tests (DEC-32).
+// checked against the real API by the loader's API tests.
 internal sealed record SignInRequest(string Email, string Password);
 
 internal sealed record AntiforgeryTokenResponse(string HeaderName, string Token);
@@ -36,7 +36,7 @@ internal sealed record OrderCreatedResponse(int Id);
 
 internal sealed record OrderPageResponse(int TotalCount);
 
-// A whole-order proposal (DEC-60); the commit sends back its start and its proposed lots.
+// A whole-order proposal; the commit sends back its start and its proposed lots.
 internal sealed record OrderProposalResponse(DateTimeOffset NotBefore, IReadOnlyList<ProposalLotResponse> Lots);
 
 internal sealed record ProposalLotResponse(int LotId, NamedItem Resource, DateTimeOffset PlannedStart, bool IsProposed);

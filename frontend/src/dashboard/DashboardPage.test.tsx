@@ -3,7 +3,7 @@ import type { DashboardResponse, OrderSummaryResponse, ResourceViewResponse } fr
 import { problem, stubApi, viewerUser } from '../testing/fakeApi';
 import { renderApp } from '../testing/renderApp';
 import { rowOf } from '../testing/rowOf';
-import { order, summaryOf } from '../orders/orderSamples';
+import { order, summaryOf } from '../testing/orderSamples';
 
 const overdueOrder: OrderSummaryResponse = { ...summaryOf(order), id: 7, orderNo: 'SO-7', dueDate: '2026-11-20', status: 'InProgress', isLate: true };
 const dueSoonOrder: OrderSummaryResponse = { ...summaryOf(order), id: 8, orderNo: 'SO-8', customerName: 'Fleet Service', dueDate: '2026-11-25', status: 'Scheduled', isLate: false };

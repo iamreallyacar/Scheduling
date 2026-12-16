@@ -5,7 +5,7 @@ import { QueryResult } from '../forms/QueryResult';
 import { OrderStatusText } from '../orders/OrderStatusText';
 import { useDashboard } from './dashboardQueries';
 
-// F-RPT-1: what needs the planner's attention, as the server selected and counted it (DEC-65).
+// What needs the planner's attention, as the server selected and counted it.
 // The page picks no order or machine itself.
 export function DashboardPage() {
   const dashboard = useDashboard();

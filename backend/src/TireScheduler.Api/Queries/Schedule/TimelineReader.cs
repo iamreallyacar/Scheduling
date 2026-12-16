@@ -8,8 +8,8 @@ using TireScheduler.Engine;
 
 namespace TireScheduler.Api.Queries.Schedule;
 
-// The timeline (F-SCH-2, AC-185): the machines by type, as the machine reads list them, with what
-// overlaps the range. Conflicts are not part of it; the page marks them from the conflict list (DEC-46).
+// The timeline: the machines by type, as the machine reads list them, with what
+// overlaps the range. Conflicts are not part of it; the page marks them from the conflict list.
 internal sealed class TimelineReader(
     IPlacementReader placements,
     IUnavailabilityReader unavailabilities,
@@ -33,7 +33,7 @@ internal sealed class TimelineReader(
             .ToLookup(unavailability => unavailability.ResourceId);
         IReadOnlyDictionary<int, IReadOnlyList<WorkingPeriod>> workingPeriodsByCalendar = await workingPeriods.WorkingPeriodsByCalendarAsync(rangeStart, rangeEnd, cancellationToken);
 
-        // Listed by type name, then name (AC-30); an inactive machine with nothing to show is left out (A43).
+        // Listed by type name, then name; an inactive machine with nothing to show is left out.
         IEnumerable<ResourceViewResponse> shownMachines = (await machines.ListAsync(resourceTypeId: null, isActive: null, cancellationToken))
             .Where(machine => machine.IsActive || placementsByResource.Contains(machine.Id));
         return new TimelineResponse
@@ -78,7 +78,7 @@ internal sealed class TimelineReader(
             return [];
         }
 
-        // A live placement keeps its order from being deleted (A13), so every placed lot is found.
+        // A live placement keeps its order from being deleted, so every placed lot is found.
         IReadOnlyDictionary<int, LotContext> lotsById = await orders.FindLotContextsAsync([.. placementsInRange.Select(placement => placement.LotId)], cancellationToken);
         List<OrderSummary> ordersInRange = [.. placementsInRange.Select(placement => lotsById[placement.LotId].Order).DistinctBy(order => order.Id)];
         int[] lotIdsOfTheirOrders = [.. ordersInRange.SelectMany(order => order.LotIds)];

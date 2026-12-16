@@ -3,7 +3,7 @@ using TireScheduler.Api.Modules.MasterData;
 
 namespace TireScheduler.Api.Modules.Orders;
 
-// Create and change take the same fields (AC-45, AC-47, AC-48).
+// Create and change take the same fields.
 public sealed record OrderRequest
 {
     [Required]
@@ -24,11 +24,11 @@ public sealed record OrderRequest
     [Required]
     public DateOnly? DueDate { get; init; }
 
-    // Normal when left out (A12).
+    // Normal when left out.
     public OrderPriority? Priority { get; init; }
 }
 
-// The Orders module's view of an order for Queries, which adds the derived values (DEC-29).
+// The Orders module's view of an order for Queries, which adds the derived values.
 // Named required properties: a field left out or two values of the same type swapped do not compile.
 public sealed record OrderSummary
 {
@@ -93,7 +93,7 @@ public sealed record LotDetails
     public required int DurationMinutes { get; init; }
 }
 
-// Names the operations by sequence number, as the routing does (A24).
+// Names the operations by sequence number, as the routing does.
 public sealed record OperationDependencyResponse
 {
     public required int PredecessorSequenceNo { get; init; }
@@ -114,7 +114,7 @@ public sealed record OrderSummaryPage
     public required int TotalCount { get; init; }
 }
 
-// Writes answer without the order, which Queries serves (DEC-29).
+// Writes answer without the order, which Queries serves.
 public sealed record OrderCreatedResponse
 {
     public required int Id { get; init; }

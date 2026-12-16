@@ -9,7 +9,7 @@ namespace TireScheduler.Api.Modules.MasterData;
 
 internal sealed class MasterDataReader(MasterDataDbContext context, MachineRegister machines, IOptions<PlantOptions> plantOptions) : IMasterDataReader
 {
-    // Checked at startup (AC-41), so a missing value here is a bug.
+    // Checked at startup, so a missing value here is a bug.
     public string PlantTimeZoneId =>
         plantOptions.Value.TimeZone ?? throw new InvalidOperationException("The plant time zone setting is missing although startup checks it.");
 

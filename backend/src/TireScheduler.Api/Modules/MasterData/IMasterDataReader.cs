@@ -2,16 +2,16 @@ using TireScheduler.Api.Modules.MasterData.Machines;
 
 namespace TireScheduler.Api.Modules.MasterData;
 
-// The public read interface of MasterData for the modules above it (ARCHITECTURE.md section "Module rules").
+// The public read interface of MasterData for the modules above it.
 public interface IMasterDataReader
 {
-    // The IANA id of the plant time zone (ARCHITECTURE.md section "Time rules").
+    // The IANA id of the plant time zone.
     string PlantTimeZoneId { get; }
 
-    // Null when the product does not exist. A product without a routing has no stages (A24).
+    // Null when the product does not exist. A product without a routing has no stages.
     Task<ProductRouting?> FindProductRoutingAsync(int productId, CancellationToken cancellationToken);
 
-    // The products whose code or name contains the text without regard to case (A29).
+    // The products whose code or name contains the text without regard to case.
     Task<IReadOnlyList<int>> FindProductIdsContainingAsync(string text, CancellationToken cancellationToken);
 
     // Only the ids that exist are in the answer.
@@ -23,7 +23,7 @@ public interface IMasterDataReader
     // Active or not; only the ids that exist are in the answer.
     Task<IReadOnlyDictionary<int, NamedReference>> GetResourceNamesAsync(IReadOnlyCollection<int> resourceIds, CancellationToken cancellationToken);
 
-    // By type, then name (AC-30); a null filter value matches every resource.
+    // By type, then name; a null filter value matches every resource.
     Task<IReadOnlyList<ResourceResponse>> ListResourcesAsync(int? resourceTypeId, bool? isActive, CancellationToken cancellationToken);
 
     // A missing resource is answered 404.
@@ -31,8 +31,8 @@ public interface IMasterDataReader
 
     Task<bool> ResourceExistsAsync(int resourceId, CancellationToken cancellationToken);
 
-    // Every calendar with its shifts, and the holidays, in plant-local time (ARCHITECTURE.md
-    // section "Time rules"), for the scheduling engine.
+    // Every calendar with its shifts, and the holidays, in plant-local time for the scheduling
+    // engine.
     Task<PlantWorkingTime> GetWorkingTimeAsync(CancellationToken cancellationToken);
 }
 
@@ -50,7 +50,7 @@ public sealed record CalendarWorkingTime
     public required IReadOnlyList<ShiftWorkingTime> Shifts { get; init; }
 }
 
-// Minutes from plant-local midnight; the end is at most 1440 (A18).
+// Minutes from plant-local midnight; the end is at most 1440.
 public sealed record ShiftWorkingTime
 {
     public required DayOfWeek Weekday { get; init; }
@@ -69,7 +69,7 @@ public sealed record ProductReference
     public required string Name { get; init; }
 }
 
-// Stages in sequence order; dependencies name their stages by sequence number (A24).
+// Stages in sequence order; dependencies name their stages by sequence number.
 public sealed record ProductRouting
 {
     public required IReadOnlyList<RoutingStageValues> Stages { get; init; }

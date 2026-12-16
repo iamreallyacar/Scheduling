@@ -7,7 +7,7 @@ using TireScheduler.Api.Security;
 
 namespace TireScheduler.Api.Modules.Auth;
 
-// The session cookie of DEC-21 and ARCHITECTURE.md section "Access rules".
+// The session cookie configuration.
 internal static class SessionCookie
 {
     public const string Scheme = "Session";
@@ -35,7 +35,7 @@ internal static class SessionCookie
     }
 
     // A cookie alone stays valid until it expires. Checking the user's security stamp on every
-    // request ends a session at sign-out (AC-5) and when the user is deactivated.
+    // request ends a session at sign-out and when the user is deactivated.
     private static async Task RejectEndedSessionAsync(CookieValidatePrincipalContext context)
     {
         IServiceProvider services = context.HttpContext.RequestServices;

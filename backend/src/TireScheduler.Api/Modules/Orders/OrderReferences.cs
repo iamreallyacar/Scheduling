@@ -3,7 +3,7 @@ using TireScheduler.Api.Modules.MasterData;
 
 namespace TireScheduler.Api.Modules.Orders;
 
-// Tells MasterData which order uses a product or resource type (A14, AC-20). Deleted orders are
+// Tells MasterData which order uses a product or resource type. Deleted orders are
 // left out by the query filter: nobody can see them, so they must not block a delete.
 internal sealed class OrderReferences(OrdersDbContext context) : IProductReferences, IResourceTypeReferences
 {

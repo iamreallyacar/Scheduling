@@ -6,7 +6,7 @@ import type { ProgressTarget } from './LotProgressForm';
 import { LOT_STATUS_LABELS, STARTED_LOT_NOTE } from './orderValues';
 
 /** What a Planner can open for a lot. */
-export interface LotActions {
+interface LotActions {
   openPlacement: (target: PlacementTarget) => void;
   openProgress: (target: ProgressTarget) => void;
 }
@@ -19,7 +19,7 @@ interface OrderTablesProps {
 
 /**
  * The generated operations, their lots with the status the server derived, their live placement
- * and their progress, and the dependencies between them (F-ORD-3, F-ORD-5, AC-71, AC-72).
+ * and their progress, and the dependencies between them.
  */
 export function OrderTables({ order, lotActions }: OrderTablesProps) {
   return (
@@ -83,7 +83,7 @@ export function OrderTables({ order, lotActions }: OrderTablesProps) {
                 <td>{lot.actualEnd !== null && <PlantTime value={lot.actualEnd} />}</td>
                 {lotActions !== null && (
                   <td>
-                    {/* Only a placed lot can be refused for having started: an unplaced one of a cancelled order has nothing to say (R8, DEC-70). */}
+                    {/* Only a placed lot can be refused for having started: an unplaced one of a cancelled order has nothing to say(R8). */}
                     {!lot.actions.canChangePlacement && lot.placement !== null && <span>{STARTED_LOT_NOTE}</span>}
                     {lot.actions.canChangePlacement && (
                       <button

@@ -10,8 +10,8 @@ import { RESOURCE_STATUS_LABELS } from './machineValues';
 import { UnavailabilityForm } from './UnavailabilityForm';
 import { UnavailabilityTable } from './UnavailabilityTable';
 
-// F-MNT-1 and F-MNT-2: one machine with the status the server derived and its unavailabilities
-// (wireframes.md section 5). Everyone reads; a Planner records unavailabilities.
+// One machine with the status the server derived and its unavailabilities.
+//. Everyone reads; a Planner records unavailabilities.
 export function MachinePage() {
   const resourceId = Number(useParams()['machineId']);
   return Number.isInteger(resourceId) ? <MachineView resourceId={resourceId} /> : <NotFoundPage />;

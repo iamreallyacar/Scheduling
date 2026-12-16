@@ -4,7 +4,7 @@ using TireScheduler.Api.Modules.Orders;
 
 namespace TireScheduler.Api.Modules.Scheduling;
 
-// Answers the Orders port (DEC-16) and its one write (DEC-33).
+// Answers the Orders port and its one write.
 internal sealed class LotPlacements(
     SchedulingDbContext context,
     ScheduleVersions versions,
@@ -17,7 +17,7 @@ internal sealed class LotPlacements(
         return await context.Placements.AnyAsync(placement => placement.VersionId == liveVersionId && lotIds.Contains(placement.LotId), cancellationToken);
     }
 
-    // A started lot keeps its placement as the record of where it runs or ran (A17).
+    // A started lot keeps its placement as the record of where it runs or ran.
     public async Task RemoveUnstartedAsync(IReadOnlyCollection<int> lotIds, CancellationToken cancellationToken)
     {
         requestTransaction.Join(context);

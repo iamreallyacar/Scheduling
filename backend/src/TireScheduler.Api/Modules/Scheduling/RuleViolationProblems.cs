@@ -3,8 +3,8 @@ using TireScheduler.Engine;
 
 namespace TireScheduler.Api.Modules.Scheduling;
 
-// A rejected placement or removal as problem details (API.md section "Error format", AC-109,
-// AC-179): `rule` and `conflict` of the first violation in rule order, and every violation.
+// A rejected placement or removal as problem details: `rule` and `conflict` of the first
+// violation in rule order, and every violation.
 internal static class RuleViolationProblems
 {
     public static ApiProblemException Rejection(IReadOnlyList<RuleViolation> violations)
@@ -20,7 +20,7 @@ internal static class RuleViolationProblems
         });
     }
 
-    // Also the shape of each violation of a conflicted placement (AC-183).
+    // Also the shape of each violation of a conflicted placement.
     public static RuleViolationResponse ToResponse(RuleViolation violation) => new()
     {
         Rule = violation.Rule,
@@ -44,7 +44,7 @@ internal static class RuleViolationProblems
     };
 
     // The text the placement form shows for each violation; the times stay in the fields, so the
-    // UI shows them on the plant's wall clock (DEC-40).
+    // UI shows them on the plant's wall clock.
     private static string DetailOf(RuleViolation violation) => violation.Code switch
     {
         RuleCodes.ResourceType => "This machine is not of the type the lot's stage needs.",

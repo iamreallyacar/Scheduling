@@ -32,7 +32,7 @@ internal static class MachineEndpoints
             .WithName("DeleteResourceType")
             .RequireAuthorization(AccessPolicies.Administer);
 
-        // The reads are served by Queries, which adds the derived status (DEC-39).
+        // The reads are served by Queries, which adds the derived status.
         RouteGroupBuilder resources = api.MapGroup("/resources").WithTags("Machines");
         resources.MapPost("/", async Task<Created<ResourceResponse>> (CreateResourceRequest request, MachineRegister register, CancellationToken cancellationToken) =>
             {

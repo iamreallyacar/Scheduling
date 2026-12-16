@@ -257,7 +257,7 @@ internal sealed class OrderReader(OrdersDbContext context, IMasterDataReader mas
             .ToList(),
     };
 
-    // A product used by an order cannot be deleted (AC-20), so this means a bug.
+    // A product used by an order cannot be deleted, so this means a bug.
     private static InvalidOperationException MissingProduct(int orderId, int productId) =>
         new($"Order {orderId} points to product {productId}, which does not exist.");
 }

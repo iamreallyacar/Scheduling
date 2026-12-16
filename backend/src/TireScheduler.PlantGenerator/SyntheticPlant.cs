@@ -3,7 +3,7 @@ using System.Globalization;
 namespace TireScheduler.PlantGenerator;
 
 // Builds a consistent plant from parameters. The same parameters, seed and start date always
-// give the same plant (AC-151), so tests and bug reports can name a seed.
+// give the same plant, so tests and bug reports can name a seed.
 public static class SyntheticPlant
 {
     public static GeneratedPlant Generate(PlantParameters parameters, int seed, DateOnly startDate)

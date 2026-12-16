@@ -7,7 +7,7 @@ namespace TireScheduler.Api.Errors;
 
 // Checks the data annotations of a request body and of every object nested in it. A nested
 // field is named by its path as the client sent it, for example `stages[0].cycleMinutes`
-// (API.md section "Error format").
+//.
 internal static class RequestBodyValidator
 {
     public static Dictionary<string, IReadOnlyList<string>> FindFieldErrors(object body)

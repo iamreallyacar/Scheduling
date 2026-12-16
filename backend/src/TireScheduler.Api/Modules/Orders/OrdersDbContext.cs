@@ -7,7 +7,7 @@ internal sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options)
 {
     public const string Schema = "orders";
 
-    // Name of the unique index, used to tell the client which field is a duplicate (AC-24).
+    // Name of the unique index, used to tell the client which field is a duplicate.
     public const string OrderNoIndex = "UX_Orders_OrderNo";
 
     public DbSet<Order> Orders => Set<Order>();
@@ -27,7 +27,7 @@ internal sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options)
             order.Property(o => o.OrderNo).HasMaxLength(Order.OrderNoMaxLength);
             order.Property(o => o.CustomerName).HasMaxLength(Order.CustomerNameMaxLength);
             order.Property(o => o.Priority).HasConversion<string>().HasMaxLength(10);
-            // A deleted order frees its number (A25).
+            // A deleted order frees its number.
             order.HasUniqueIndexWithoutRegardToCase(o => o.OrderNo, OrderNoIndex).HasFilter("\"IsDeleted\" = false");
             order.HasQueryFilter(o => !o.IsDeleted);
             order.HasMany(o => o.Operations).WithOne().HasForeignKey(operation => operation.OrderId).OnDelete(DeleteBehavior.Cascade);

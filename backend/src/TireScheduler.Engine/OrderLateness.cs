@@ -11,7 +11,7 @@ public sealed record LatenessFacts(
     IReadOnlyCollection<DateTimeOffset> PlannedEnds,
     DateTimeOffset? CompletedAt);
 
-// The late flag (DEC-1, DEC-30). A cancelled order is never late; a completed one is late when it
+// The late flag. A cancelled order is never late; a completed one is late when it
 // finished after its due day; an unfinished one when that day is over or a lot is planned to end
 // after it.
 public static class OrderLateness
@@ -34,7 +34,7 @@ public static class OrderLateness
     }
 
     // The CompletedAt of LatenessFacts from the actual ends of every lot of the order, null for a
-    // lot that has not completed, so every caller of IsLate reads it in the same way (DEC-62).
+    // lot that has not completed, so every caller of IsLate reads it in the same way.
     public static DateTimeOffset? CompletionTime(IReadOnlyCollection<DateTimeOffset?> actualEndsOfEveryLot)
     {
         ArgumentNullException.ThrowIfNull(actualEndsOfEveryLot);

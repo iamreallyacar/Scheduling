@@ -1,10 +1,10 @@
 import { useId, type HTMLInputAutoCompleteAttribute, type ReactNode } from 'react';
 import type { ApiProblem } from '../api/problem';
 
-// Form fields that show the server's messages for their field next to it (AC-26). `name` is
+// Form fields that show the server's messages for their field next to it. `name` is
 // the field name the API uses in `errors`.
 
-// The 15-minute grid of DEC-3 and A2 in seconds, the unit of an input's step. The API does not
+// The 15-minute start grid in seconds, the unit of an input's step. The API does not
 // send it, so the page names it here; it is never used to round or reject a time.
 export const START_GRID_STEP_SECONDS = 15 * 60;
 

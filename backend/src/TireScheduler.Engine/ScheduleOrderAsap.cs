@@ -1,8 +1,8 @@
 namespace TireScheduler.Engine;
 
-// F-SCH-16: the earliest slot of every unplaced lot of one order, in dependency order, each found
+// The earliest slot of every unplaced lot of one order, in dependency order, each found
 // with the earlier proposals counted as placed (engine README, "Operations"). Existing placements
-// never move, and the proposal holds every lot or none (DEC-19).
+// never move, and the proposal holds every lot or none.
 public static class ScheduleOrderAsap
 {
     public static OrderProposal Propose(ScheduleSnapshot snapshot, OrderProposalRequest request)
@@ -18,7 +18,7 @@ public static class ScheduleOrderAsap
             throw new ArgumentException("A lot is given more than once.", nameof(request));
         }
 
-        // A cancelled order is rejected as a whole, even when nothing is left to place (AC-133).
+        // A cancelled order is rejected as a whole, even when nothing is left to place.
         if (lots.FirstOrDefault(lot => lot.OrderIsCancelled) is { } lotOfCancelledOrder)
         {
             return new OrderProposal(Placements: [], LotWithoutSlot: null, PlacementContext.LotViolations(lotOfCancelledOrder));
@@ -30,7 +30,7 @@ public static class ScheduleOrderAsap
         foreach (SnapshotLot lot in InDependencyOrder(lots, snapshot.Dependencies).Where(lot => !placedLotIds.Contains(lot.Id)))
         {
             // A PlacementContext never counts an earlier request as placed, so each search gets
-            // a snapshot that holds the proposals so far (DEC-47).
+            // a snapshot that holds the proposals so far.
             EarliestSlotResult result = EarliestSlot.Find(withProposals, new EarliestSlotRequest(lot.Id, ResourceIds: null, request.NotBefore, request.Horizon));
             if (result.Violations.Count > 0)
             {
@@ -54,7 +54,7 @@ public static class ScheduleOrderAsap
     }
 
     // A lot comes once no lot of an operation it waits for is still waiting. Among the lots that
-    // may come next, the lower sequence number goes first, then the lower lot id (AC-129). A
+    // may come next, the lower sequence number goes first, then the lower lot id. A
     // routing may link a stage to one with a lower number, so the numbers alone are no order.
     private static List<SnapshotLot> InDependencyOrder(IReadOnlyList<SnapshotLot> lots, IReadOnlyList<StageDependency> dependencies)
     {
@@ -78,12 +78,12 @@ public static class ScheduleOrderAsap
 }
 
 // The lots of one order, placed or not; the placed ones stay where they are. The horizon is the
-// caller's setting, as for EarliestSlot (A45).
+// caller's setting, as for EarliestSlot.
 public sealed record OrderProposalRequest(IReadOnlyList<int> LotIds, DateTimeOffset NotBefore, TimeSpan Horizon);
 
 public sealed record ProposedPlacement(int LotId, int ResourceId, DateTimeOffset PlannedStart, DateTimeOffset PlannedEnd);
 
 // The placements in the order they were proposed. LotWithoutSlot names the first lot that has no
-// slot within the horizon (AC-131), and Violations hold the R8 rejection (AC-133); with either
+// slot within the horizon, and Violations hold the R8 rejection; with either
 // there is no proposal.
 public sealed record OrderProposal(IReadOnlyList<ProposedPlacement> Placements, int? LotWithoutSlot, IReadOnlyList<RuleViolation> Violations);

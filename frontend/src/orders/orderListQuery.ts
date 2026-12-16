@@ -7,7 +7,7 @@ const FILTER_PARAMETERS: readonly (keyof OrderListQuery)[] = ['search', 'status'
 /**
  * The order list keeps its query in the address under the API's parameter names, so a filtered
  * list can be bookmarked and is still there after opening an order and going back. Values are
- * passed on as they are; the server checks them (AC-149).
+ * passed on as they are; the server checks them.
  */
 export function orderListQueryFrom(params: URLSearchParams): OrderListQuery {
   const query: OrderListQuery = {};

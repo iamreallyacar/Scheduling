@@ -3,7 +3,7 @@ using TireScheduler.PlantGenerator;
 
 namespace TireScheduler.PlantLoader;
 
-// Reads the options and the sign-in settings before any request is sent (AC-160).
+// Reads the options and the sign-in settings before any request is sent.
 public static class LoaderCommandLine
 {
     public const string EmailVariable = "PlantLoader__Email";
@@ -99,7 +99,7 @@ public static class LoaderCommandLine
             ? url
             : throw new LoaderUsageException($"--api '{text}' is not an http or https address.");
 
-    // A32: the week starts on Monday.
+    // The week starts on Monday.
     private static DateOnly MondayOfWeek(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
 
     private static string RequiredVariable(Func<string, string?> readEnvironmentVariable, string name) =>

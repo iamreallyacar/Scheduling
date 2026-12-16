@@ -4,7 +4,7 @@ using TireScheduler.Api.Modules.MasterData;
 
 namespace TireScheduler.Api.Modules.Scheduling;
 
-// Tells MasterData which unavailability is recorded on a resource (A14, AC-20).
+// Tells MasterData which unavailability is recorded on a resource.
 internal sealed class UnavailabilityReferences(SchedulingDbContext context) : IResourceReferences
 {
     public async Task<string?> FindItemUsingResourceAsync(int resourceId, CancellationToken cancellationToken)

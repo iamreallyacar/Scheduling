@@ -1,7 +1,7 @@
 namespace TireScheduler.Api.Modules.MasterData.Calendars;
 
 // A weekly shift pattern. v1 has exactly one, the plant default, created by the first
-// MasterData migration (A3, AC-40).
+// MasterData migration.
 internal sealed class Calendar
 {
     public const int NameMaxLength = 100;

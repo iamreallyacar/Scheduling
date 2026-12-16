@@ -8,14 +8,14 @@ namespace TireScheduler.PlantLoader;
 public sealed record ScheduleSummary(int PlacedOrders, int PlacedLots, IReadOnlyList<string> OrderNosWithoutSlot);
 
 // Places every generated order in the live schedule through the proposal and commit endpoints,
-// earliest due date first, each from the plant-local start of the horizon (DEC-61).
+// earliest due date first, each from the plant-local start of the horizon.
 internal sealed class ScheduleWriter(SchedulerApiClient api)
 {
     private const string SlotNoneCode = "slot.none";
 
     public async Task<ScheduleSummary> PlaceAsync(GeneratedPlant plant, WrittenPlant written, CancellationToken cancellationToken)
     {
-        // Only the engine converts plant-local time to UTC (ARCHITECTURE.md section "Time rules").
+        // Only the engine converts plant-local time to UTC.
         DateTimeOffset horizonStart = PlantTime.StartOfDay(plant.StartDate, written.PlantTimeZone);
         string notBefore = Uri.EscapeDataString(horizonStart.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
         int placedOrders = 0;
@@ -31,7 +31,7 @@ internal sealed class ScheduleWriter(SchedulerApiClient api)
             }
             catch (ApiRejectedException rejection) when (rejection.Status == (int)HttpStatusCode.UnprocessableEntity && rejection.Code == SlotNoneCode)
             {
-                // AC-204: the plant leaves this order no slot, which the summary reports.
+                // The plant leaves this order no slot, which the summary reports.
                 orderNosWithoutSlot.Add(order.OrderNo);
                 continue;
             }

@@ -1,19 +1,19 @@
 namespace TireScheduler.Engine;
 
-// Conversions between plant-local dates and UTC instants (ARCHITECTURE.md section "Time rules").
+// Conversions between plant-local dates and UTC instants.
 public static class PlantTime
 {
-    // The first instant of a plant-local day, read as the end of the day before (A27).
+    // The first instant of a plant-local day, read as the end of the day before.
     public static DateTimeOffset StartOfDay(DateOnly date, string timeZoneId) => EndOfDay(date.AddDays(-1), timeZoneId);
 
-    // The first instant of the next plant-local day (DEC-22, A27).
+    // The first instant of the next plant-local day.
     public static DateTimeOffset EndOfDay(DateOnly date, string timeZoneId)
     {
         TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
         return EarliestInstant(date.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified), zone);
     }
 
-    // A plant-local wall-clock time as a UTC instant, read as EarliestInstant reads it (A27).
+    // A plant-local wall-clock time as a UTC instant, read as EarliestInstant reads it.
     public static DateTimeOffset LocalToUtc(DateTime localTime, string timeZoneId) =>
         EarliestInstant(DateTime.SpecifyKind(localTime, DateTimeKind.Unspecified), TimeZoneInfo.FindSystemTimeZoneById(timeZoneId));
 
@@ -32,7 +32,7 @@ public static class PlantTime
     }
 
     // As EarliestInstant, but a local time that occurs twice gives its second occurrence, so a
-    // working period ending then contains both (ARCHITECTURE.md section "Time rules").
+    // working period ending then contains both.
     internal static DateTimeOffset LatestInstant(DateTime localTime, TimeZoneInfo zone)
     {
         if (zone.IsInvalidTime(localTime))
@@ -44,7 +44,7 @@ public static class PlantTime
         return new DateTimeOffset(localTime, offset).ToUniversalTime();
     }
 
-    // The plant-local date that holds the instant; the dashboard's today (A49).
+    // The plant-local date that holds the instant; the dashboard's today.
     public static DateOnly DateOf(DateTimeOffset instant, string timeZoneId) =>
         LocalDate(instant, TimeZoneInfo.FindSystemTimeZoneById(timeZoneId));
 

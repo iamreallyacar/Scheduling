@@ -22,8 +22,8 @@ interface LotProgressFormProps {
   onClose: () => void;
 }
 
-// F-PRG-1. The progress is saved as a whole (A47); times are typed on the plant's wall clock and
-// sent in UTC (A38), and the server checks them.
+// The progress is saved as a whole; times are typed on the plant's wall clock and
+// sent in UTC, and the server checks them.
 export function LotProgressForm({ target, onClose }: LotProgressFormProps) {
   const timeZone = usePlantTimeZone();
   const [start, setStart] = useState(target.actualStart === null ? '' : utcToPlantLocal(target.actualStart, timeZone));

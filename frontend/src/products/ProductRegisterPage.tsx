@@ -10,7 +10,7 @@ import { QueryResult } from '../forms/QueryResult';
 import { ProductForm } from './ProductForm';
 import { useProducts } from './productQueries';
 
-// F-MD-2: the product (tire model) register. Everyone reads; an Admin edits.
+// The product (tire model) register. Everyone reads; an Admin edits.
 export function ProductRegisterPage() {
   const { canAdminister } = useSignedInUser();
   const [productInForm, setProductInForm] = useState<ProductResponse | 'new' | null>(null);

@@ -1,4 +1,4 @@
-// Conversions between UTC instants and the plant's wall clock (DEC-40). The API sends and
+// Conversions between UTC instants and the plant's wall clock. The API sends and
 // receives UTC; the planner reads and types plant-local times. A local date and time is written
 // as a date and time field holds it: YYYY-MM-DDTHH:mm.
 
@@ -17,7 +17,7 @@ export function utcToPlantLocal(utc: string, timeZone: string): string {
 }
 
 // A local time that occurs twice is its first occurrence, and one inside a DST gap is the first
-// time after the gap (A38), as the engine reads them (A27).
+// time after the gap, as the engine reads them.
 export function plantLocalToUtc(local: string, timeZone: string): string {
   const wallClock = parseLocalText(local);
   // Offsets change at most once within a day, so the offsets a day either side are the only candidates.

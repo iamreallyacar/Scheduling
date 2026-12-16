@@ -1,6 +1,6 @@
 namespace TireScheduler.Api.Modules.Progress;
 
-// What the planner recorded of one lot (F-PRG-1). Actuals are facts, so they belong to no
+// What the planner recorded of one lot. Actuals are facts, so they belong to no
 // schedule version (domain-model.md section 2).
 internal sealed class LotProgress
 {

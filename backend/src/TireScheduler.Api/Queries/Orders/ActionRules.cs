@@ -3,7 +3,7 @@ using TireScheduler.Engine;
 
 namespace TireScheduler.Api.Queries.Orders;
 
-// The actions a lot's state allows (DEC-70). Placing and moving follow R8 of the engine; progress
+// The actions a lot's state allows. Placing and moving follow R8 of the engine; progress
 // follows the two checks of a progress write: a live placement and an order that is not cancelled.
 internal static class LotActionRules
 {
@@ -21,7 +21,7 @@ internal static class LotActionRules
     };
 }
 
-// The order's cancelled state decides, as R8 rejects every lot of a cancelled order (AC-133).
+// The order's cancelled state decides, as R8 rejects every lot of a cancelled order.
 internal static class OrderActionRules
 {
     public static OrderActionsResponse Derive(DateTimeOffset? cancelledAt) => new() { CanScheduleAsap = cancelledAt is null };

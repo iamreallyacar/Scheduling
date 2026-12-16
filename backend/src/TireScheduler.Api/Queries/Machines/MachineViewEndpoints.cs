@@ -2,7 +2,7 @@ using TireScheduler.Api.Security;
 
 namespace TireScheduler.Api.Queries.Machines;
 
-// The machine reads; the writes are mapped by the MasterData module (DEC-39).
+// The machine reads; the writes are mapped by the MasterData module.
 internal static class MachineViewEndpoints
 {
     public static void Map(RouteGroupBuilder api)

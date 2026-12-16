@@ -4,7 +4,7 @@ using TireScheduler.Api.Modules.Orders;
 
 namespace TireScheduler.Api.Modules.Scheduling;
 
-// Registration point for the Scheduling module (ARCHITECTURE.md section "Structure").
+// Registration point for the Scheduling module.
 public static class SchedulingModule
 {
     public static IServiceCollection AddSchedulingModule(this IServiceCollection services)

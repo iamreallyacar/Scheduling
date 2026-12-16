@@ -4,10 +4,10 @@ using TireScheduler.Api.Errors;
 
 namespace TireScheduler.Api.Modules.Scheduling;
 
-// The schedule version a path names: `live` or a version id (DEC-17, A41).
+// The schedule version a path names: `live` or a version id.
 internal sealed class ScheduleVersions(SchedulingDbContext context)
 {
-    // Another version that does not exist is answered 404 (AC-23).
+    // Another version that does not exist is answered 404.
     public async Task<int> ResolveAsync(string versionPath, CancellationToken cancellationToken)
     {
         if (versionPath == ScheduleVersionAlias.Live)

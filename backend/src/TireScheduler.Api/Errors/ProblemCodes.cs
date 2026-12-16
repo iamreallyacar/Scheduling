@@ -1,6 +1,6 @@
 namespace TireScheduler.Api.Errors;
 
-// The stable `code` values of problem details (API.md section "Error format"). Clients branch on
+// The stable `code` values of problem details. Clients branch on
 // these, so a value never changes once released.
 public static class ProblemCodes
 {

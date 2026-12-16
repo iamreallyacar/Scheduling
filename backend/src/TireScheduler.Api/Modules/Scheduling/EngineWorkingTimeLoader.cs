@@ -4,7 +4,7 @@ using TireScheduler.Engine;
 namespace TireScheduler.Api.Modules.Scheduling;
 
 // The only place where the plant calendars and holidays of MasterData become engine calendars, so
-// the snapshot (R6) and the timeline's working periods read the same working time (DEC-49).
+// the snapshot (R6) and the timeline's working periods read the same working time.
 internal sealed class EngineWorkingTimeLoader(IMasterDataReader masterData)
 {
     public async Task<EngineWorkingTime> LoadAsync(CancellationToken cancellationToken)

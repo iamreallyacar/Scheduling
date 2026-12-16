@@ -4,7 +4,7 @@ using TireScheduler.Api.Errors;
 
 namespace TireScheduler.Api.Modules.MasterData.Products;
 
-// F-MD-2.
+// Product register: create, change, list and delete products.
 internal sealed class ProductRegister(
     MasterDataDbContext context,
     IEnumerable<IProductReferences> productReferences,
@@ -40,7 +40,7 @@ internal sealed class ProductRegister(
     }
 
     // Locks the row first, so an order cannot be created for the product while it is checked and
-    // deleted (DEC-66).
+    // deleted.
     public async Task DeleteAsync(int id, CancellationToken cancellationToken)
     {
         await using OpenTransaction transaction = await requestTransaction.BeginAsync(context, cancellationToken);

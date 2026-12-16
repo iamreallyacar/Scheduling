@@ -6,7 +6,7 @@ import { SIGN_IN_PATH, type SignInLocationState } from './signInLocation';
 import { useCurrentUser } from './useCurrentUser';
 
 // Shows the pages inside it only with a session; otherwise the sign-in page, which returns
-// to the requested page afterwards (AC-6).
+// to the requested page afterwards.
 export function RequireSession() {
   const currentUser = useCurrentUser();
   const location = useLocation();

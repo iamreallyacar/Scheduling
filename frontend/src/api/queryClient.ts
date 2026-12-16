@@ -19,14 +19,14 @@ declare module '@tanstack/react-query' {
 
 export function createAppQueryClient(): QueryClient {
   // When any call finds the session gone (expired, or signed out elsewhere), the app drops
-  // the user, which brings up the sign-in page (AC-6).
+  // the user, which brings up the sign-in page.
   const forgetUserWhenSessionEnded = (error: unknown) => {
     if (hasProblemCode(error, PROBLEM_CODE_AUTH_REQUIRED)) {
       queryClient.setQueryData(queryKeys.currentUser, null);
     }
   };
   // A write can change what any area shows, so every query is read again in this one place
-  // (DEC-36, AC-164). The cache runs this before the write's own onSuccess, so a form closes
+  //. The cache runs this before the write's own onSuccess, so a form closes
   // only once the data on screen is fresh. The signed-in user belongs to the session.
   const refreshAfterWrite = async (meta: Readonly<AppMutationMeta> | undefined) => {
     if (meta?.skipsQueryRefresh === true) {

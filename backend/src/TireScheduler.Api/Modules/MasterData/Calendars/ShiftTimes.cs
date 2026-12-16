@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace TireScheduler.Api.Modules.MasterData.Calendars;
 
-// A shift time in the API is plant-local "HH:mm"; 24:00 is the midnight that ends a day (AC-144).
+// A shift time in the API is plant-local "HH:mm"; 24:00 is the midnight that ends a day.
 internal static class ShiftTimes
 {
     public const string Pattern = "^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$";

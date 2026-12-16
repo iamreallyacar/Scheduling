@@ -3,7 +3,7 @@ using TireScheduler.Api.Modules.MasterData;
 namespace TireScheduler.Api.Queries.Schedule;
 
 // A lot that waits for placement in a schedule version, with what the queue shows of its order
-// and operation (AC-174). Flat like the order answers (DEC-34).
+// and operation. Flat like the order answers.
 public sealed record UnscheduledLotResponse
 {
     public required int Id { get; init; }

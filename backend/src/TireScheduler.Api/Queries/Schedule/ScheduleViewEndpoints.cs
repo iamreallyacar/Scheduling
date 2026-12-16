@@ -2,7 +2,7 @@ using TireScheduler.Api.Security;
 
 namespace TireScheduler.Api.Queries.Schedule;
 
-// The schedule reads of a version (DEC-17); the placement writes are mapped by the Scheduling
+// The schedule reads of a version; the placement writes are mapped by the Scheduling
 // module (PlacementEndpoints).
 internal static class ScheduleViewEndpoints
 {

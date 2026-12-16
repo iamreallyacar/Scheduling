@@ -6,8 +6,8 @@ namespace TireScheduler.Api.Database;
 
 public static class CaseInsensitiveUniqueIndex
 {
-    // "ps-205" and "PS-205" are the same value (A20). The database keeps an upper-case copy of
-    // the column and the unique index is on that copy (ARCHITECTURE.md section "Persistence rules").
+    // "ps-205" and "PS-205" are the same value. The database keeps an upper-case copy of
+    // the column and the unique index is on that copy.
     public static IndexBuilder<TEntity> HasUniqueIndexWithoutRegardToCase<TEntity>(
         this EntityTypeBuilder<TEntity> entity,
         Expression<Func<TEntity, string>> textProperty,

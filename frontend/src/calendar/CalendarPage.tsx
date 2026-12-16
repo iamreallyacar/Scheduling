@@ -6,7 +6,7 @@ import { HolidayList } from './HolidayList';
 import { ShiftEditor } from './ShiftEditor';
 import { ShiftTable } from './ShiftTable';
 
-// F-MD-5: the plant calendar and the holiday list. Everyone reads; an Admin edits.
+// The plant calendar and the holiday list. Everyone reads; an Admin edits.
 export function CalendarPage() {
   const { canAdminister } = useSignedInUser();
   const calendars = useCalendars();

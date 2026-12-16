@@ -1,7 +1,7 @@
 namespace TireScheduler.PlantGenerator;
 
 // SplitMix64 (Steele, Lea and Flood, 2014). System.Random is not promised to give the same
-// sequence for a seed across .NET versions; a seed must keep naming the same plant (AC-151).
+// sequence for a seed across.NET versions; a seed must keep naming the same plant.
 // Not for security.
 public sealed class SeededRandom(long seed)
 {

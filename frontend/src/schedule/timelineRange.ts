@@ -1,6 +1,6 @@
 import { DAY_MS, DISPLAY_LOCALE, utcToPlantLocal } from '../calendar/plantClock';
 
-// The days the timeline shows (A44). Dates are plant-local and written YYYY-MM-DD, as the API
+// The days the timeline shows. Dates are plant-local and written YYYY-MM-DD, as the API
 // takes them; date arithmetic runs on UTC dates so the browser zone and DST never shift a day.
 
 export const TIMELINE_ZOOMS = ['day', 'two-weeks'] as const;

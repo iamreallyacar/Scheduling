@@ -5,7 +5,7 @@ using TireScheduler.Api.Queries.Orders;
 
 namespace TireScheduler.Api.Queries.Schedule;
 
-// The timeline of a plant-local date range (AC-185, DEC-45): Start and End are the UTC instants
+// The timeline of a plant-local date range: Start and End are the UTC instants
 // at which the first day begins and the last day ends.
 public sealed record TimelineResponse
 {
@@ -51,8 +51,8 @@ public sealed record TimePeriodResponse
     public required DateTimeOffset End { get; init; }
 }
 
-// A bar with what its popover shows of the lot, order and operation (AC-190). Flat like the
-// order answers (DEC-34).
+// A bar with what its popover shows of the lot, order and operation. Flat like the
+// order answers.
 public sealed record TimelinePlacementResponse
 {
     public required int PlacementId { get; init; }

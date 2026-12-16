@@ -2,13 +2,13 @@ using TireScheduler.Api.Errors;
 
 namespace TireScheduler.Api.Queries.Schedule;
 
-// The plant-local days the timeline shows, both included (DEC-45, A44).
+// The plant-local days the timeline shows, both included.
 internal sealed record TimelineRange
 {
     public const int MaxDays = 31;
 
     // A plant schedule never leaves these years, and the day arithmetic around the range then
-    // never reaches the ends of the calendar (A44).
+    // never reaches the ends of the calendar.
     private static readonly DateOnly EarliestDay = new(2000, 1, 1);
     private static readonly DateOnly LatestDay = new(2999, 12, 31);
 
@@ -18,7 +18,7 @@ internal sealed record TimelineRange
 
     private static string OutsideSupportedYears => $"The day must be in the years {EarliestDay.Year} to {LatestDay.Year}.";
 
-    // Every field error at once (AC-187), or the checked range.
+    // Every field error at once, or the checked range.
     public static TimelineRange Check(DateOnly? from, DateOnly? to)
     {
         Dictionary<string, IReadOnlyList<string>> fieldErrors = [];

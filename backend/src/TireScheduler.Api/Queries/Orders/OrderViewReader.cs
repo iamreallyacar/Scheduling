@@ -5,7 +5,7 @@ using TireScheduler.Api.Modules.Scheduling;
 
 namespace TireScheduler.Api.Queries.Orders;
 
-// The order reads (DEC-29): what Orders stores, with the statuses, late flag and progress derived
+// The order reads: what Orders stores, with the statuses, late flag and progress derived
 // on every read from the placements of the live version and the lots' progress.
 internal sealed class OrderViewReader(IOrderReader orders, IPlacementReader placements, ILotProgressReader progress, IMasterDataReader masterData, TimeProvider clock)
 {
@@ -73,7 +73,7 @@ internal sealed class OrderViewReader(IOrderReader orders, IPlacementReader plac
     };
 
     // Without a filter on derived values only one page is read; with one, every order matching
-    // the other filters is derived first (DEC-31). Either way the placements and progress are read once.
+    // the other filters is derived first. Either way the placements and progress are read once.
     public async Task<OrderPageResponse> ListAsync(OrderListRequest request, CancellationToken cancellationToken)
     {
         DateTimeOffset now = clock.GetUtcNow();
@@ -114,7 +114,7 @@ internal sealed class OrderViewReader(IOrderReader orders, IPlacementReader plac
     private Task<IReadOnlyDictionary<int, PlacementValues>> LivePlacementsAsync(IReadOnlyCollection<int> lotIds, CancellationToken cancellationToken) =>
         placements.PlacementsOfLotsAsync(ScheduleVersionAlias.Live, lotIds, cancellationToken);
 
-    // A resource with placements cannot be deleted (AC-20), so every placement finds its resource.
+    // A resource with placements cannot be deleted, so every placement finds its resource.
     private Task<IReadOnlyDictionary<int, NamedReference>> ResourcesAsync(IEnumerable<PlacementValues> placementValues, CancellationToken cancellationToken) =>
         masterData.GetResourceNamesAsync([.. placementValues.Select(placement => placement.ResourceId).Distinct()], cancellationToken);
 

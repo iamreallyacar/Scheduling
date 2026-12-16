@@ -6,7 +6,7 @@ using TireScheduler.Api.Queries.Orders;
 
 namespace TireScheduler.Api.Queries.Schedule;
 
-// The conflicted placements of a version (F-SCH-4), in the order Scheduling finds them (AC-183).
+// The conflicted placements of a version, in the order Scheduling finds them.
 internal sealed class ConflictedPlacementReader(IPlacementConflictReader conflicts, IOrderReader orders, ILotProgressReader progress, IMasterDataReader masterData)
 {
     public async Task<IReadOnlyList<ConflictedPlacementResponse>> ListAsync(string versionId, CancellationToken cancellationToken)
@@ -20,9 +20,9 @@ internal sealed class ConflictedPlacementReader(IPlacementConflictReader conflic
         // Every conflicted lot's order was found by FindConflicts, so each lot is found here.
         int[] conflictedLotIds = [.. placementConflicts.Select(conflict => conflict.LotId)];
         IReadOnlyDictionary<int, LotContext> lotsById = await orders.FindLotContextsAsync(conflictedLotIds, cancellationToken);
-        // The status and actions of a started lot come from its progress (DEC-63, DEC-70).
+        // The status and actions of a started lot come from its progress.
         IReadOnlyDictionary<int, LotActuals> actuals = await progress.ActualsOfLotsAsync(conflictedLotIds, cancellationToken);
-        // A resource with placements cannot be deleted (AC-20), so every placement finds its resource.
+        // A resource with placements cannot be deleted, so every placement finds its resource.
         IReadOnlyDictionary<int, NamedReference> resourcesById = await masterData.GetResourceNamesAsync(
             [.. placementConflicts.Select(conflict => conflict.ResourceId).Distinct()],
             cancellationToken);

@@ -6,8 +6,8 @@ using TireScheduler.Api.Security;
 
 namespace TireScheduler.Api.Modules.Auth;
 
-// Creates the first Admin from configuration while no user exists (AC-8). Later users are
-// created by an Admin (F-AUTH-3).
+// Creates the first Admin from configuration while no user exists. Later users are
+// created by an Admin.
 internal sealed class FirstAdminStep(AuthDbContext context, UserManager<User> userManager, IOptions<AuthOptions> authOptions) : IStartupStep
 {
     private const string EmailSetting = $"{AuthOptions.SectionName}:{nameof(AuthOptions.FirstAdmin)}:{nameof(AuthOptions.FirstAdminSettings.Email)}";

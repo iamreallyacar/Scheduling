@@ -36,7 +36,7 @@ internal sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> 
         });
 
         // No constraint keeps placements apart: recomputed ends may overlap, and the resource row
-        // lock keeps R2 across requests (DEC-43).
+        // lock keeps R2 across requests.
         modelBuilder.Entity<Placement>(placement =>
         {
             placement.HasOne<ScheduleVersion>().WithMany().HasForeignKey(p => p.VersionId).OnDelete(DeleteBehavior.Cascade);

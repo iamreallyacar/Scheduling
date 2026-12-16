@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { CurrentUserResponse, OrderProposalResponse, OrderResponse, TimelineResponse } from '../api/generated';
 import { type FakeApiAnswer, type FakeApiRequest, plannerUser, problem, sentBody, stubApi, viewerUser } from '../testing/fakeApi';
 import { renderApp } from '../testing/renderApp';
-import { order, passengerTire, summaryOf } from './orderSamples';
+import { order, passengerTire, summaryOf } from '../testing/orderSamples';
 
 const PROPOSAL_PATH = '/api/v1/versions/live/orders/5/asap-proposal';
 const COMMIT_PATH = `${PROPOSAL_PATH}/commit`;

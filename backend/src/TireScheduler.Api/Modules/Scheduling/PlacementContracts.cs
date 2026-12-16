@@ -3,7 +3,7 @@ using TireScheduler.Api.Modules.MasterData;
 
 namespace TireScheduler.Api.Modules.Scheduling;
 
-// Places or moves a lot (API.md section "Scheduling calls"). The server computes the end.
+// Places or moves a lot. The server computes the end.
 public sealed record LotPlacementRequest
 {
     [Required]
@@ -13,7 +13,7 @@ public sealed record LotPlacementRequest
     public DateTimeOffset? PlannedStart { get; init; }
 }
 
-// Times in UTC (API.md section "Conventions").
+// Times in UTC.
 public sealed record LotPlacementResponse
 {
     public required int LotId { get; init; }
@@ -33,7 +33,7 @@ public sealed record LotPlacementResponse
     };
 }
 
-// A suggestion: nothing is saved (AC-126). Times in UTC.
+// A suggestion: nothing is saved. Times in UTC.
 public sealed record EarliestSlotResponse
 {
     public required int LotId { get; init; }
@@ -45,7 +45,7 @@ public sealed record EarliestSlotResponse
     public required DateTimeOffset PlannedEnd { get; init; }
 }
 
-// One broken rule with its text (API.md section "Error format", DEC-42).
+// One broken rule with its text.
 public sealed record RuleViolationResponse
 {
     public required string Rule { get; init; }

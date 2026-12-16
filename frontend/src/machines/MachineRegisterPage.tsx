@@ -14,7 +14,7 @@ import { MachineTypesPanel } from './MachineTypesPanel';
 
 const ANY = '';
 
-// F-MD-1 and F-MNT-2: the machine register, with its machine types and the status the server
+// The machine register, with its machine types and the status the server
 // derived. Everyone reads; an Admin edits. Each name opens the machine page.
 export function MachineRegisterPage() {
   const { canAdminister } = useSignedInUser();

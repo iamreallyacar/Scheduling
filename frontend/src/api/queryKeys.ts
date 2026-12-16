@@ -2,7 +2,7 @@ import type { Query } from '@tanstack/react-query';
 import type { MachineFilter } from '../machines/machineQueries';
 import type { OrderListQuery } from '../orders/orderListQuery';
 
-// Every query key of the app (DEC-36). A key starts with its area, so all queries of an area
+// Every query key of the app. A key starts with its area, so all queries of an area
 // share the first element.
 export const queryKeys = {
   currentUser: ['current-user'],

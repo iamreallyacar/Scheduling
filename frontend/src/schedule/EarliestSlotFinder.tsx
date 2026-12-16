@@ -20,7 +20,7 @@ interface EarliestSlotFinderProps {
   onUse: (slot: EarliestSlotResponse) => void;
 }
 
-/** F-SCH-11 (wireframes.md section 3): the server searches and checks every rule; the part shows its answer and saves nothing (AC-196). */
+/** The server searches and checks every rule; the part shows its answer and saves nothing. */
 export function EarliestSlotFinder({ target, machines, onUse }: EarliestSlotFinderProps) {
   const timeZone = usePlantTimeZone();
   const [searchResourceId, setSearchResourceId] = useState(ANY_MACHINE);
@@ -46,7 +46,7 @@ export function EarliestSlotFinder({ target, machines, onUse }: EarliestSlotFind
     if (searchResourceId !== ANY_MACHINE) {
       typedSearch.resourceId = Number(searchResourceId);
     }
-    // Without notBefore the server searches from its own now (AC-125).
+    // Without notBefore the server searches from its own now.
     if (reading.utc.notBefore !== null) {
       typedSearch.notBefore = reading.utc.notBefore;
     }

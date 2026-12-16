@@ -23,10 +23,10 @@ interface ScheduleTimelineProps {
   onZoom: (zoom: TimelineZoom) => void;
 }
 
-/** The timeline with its toolbar, the conflict marker notice and the popover of the selected bar (F-SCH-2). */
+/** The timeline with its toolbar, the conflict marker notice and the popover of the selected bar. */
 export function ScheduleTimeline({ view, nowMs, onMove, ...rangeActions }: ScheduleTimelineProps) {
   const { firstDay, lastDay, zoom, timeline, conflictedPlacements, selectedPlacementId, resourceTypeId, onlyConflicted, renderConflictLink } = view;
-  // Null until the conflict list has loaded: a list that is loading or failed is unknown, not empty (DEC-52).
+  // Null until the conflict list has loaded: a list that is loading or failed is unknown, not empty.
   const conflictsByPlacement: ReadonlyMap<number, readonly RuleViolation[]> | null =
     conflictedPlacements.data === undefined ? null : new Map(conflictedPlacements.data.map((conflict) => [conflict.placementId, conflict.violations]));
   // Without a loaded list no bar is marked, and the notice above the chart says why.

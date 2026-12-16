@@ -6,7 +6,7 @@ using TireScheduler.Engine;
 
 namespace TireScheduler.Api.Modules.Scheduling;
 
-// F-SCH-11: the earliest slot of a lot, as a suggestion the planner then places (AC-126). It
+// The earliest slot of a lot, as a suggestion the planner then places. It
 // writes nothing, so it takes no locks; the placement checks every rule again when it is saved.
 internal sealed class EarliestSlotSearch(
     ScheduleVersions versions,
@@ -24,7 +24,7 @@ internal sealed class EarliestSlotSearch(
         SchedulingLotFacts lot = order.Lots.SingleOrDefault(orderLot => orderLot.Id == lotId) ?? throw LotNotFound();
         ScheduleSnapshot snapshot = await snapshots.ForOrderOnResourceTypeAsync(versionId, order, lot.ResourceTypeId, cancellationToken);
 
-        // The engine searches a given machine as given (AC-195); one it does not know is a wrong
+        // The engine searches a given machine as given; one it does not know is a wrong
         // reference, not a machine without a slot.
         if (resourceId is { } givenId && snapshot.Resources.All(resource => resource.Id != givenId))
         {

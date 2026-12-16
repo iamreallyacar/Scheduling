@@ -3,7 +3,7 @@ using Microsoft.Extensions.Options;
 namespace TireScheduler.Api.Modules.MasterData.Calendars;
 
 // Settings under "Plant" (GUIDE.md section "Configuration"). The time zone is set once and not
-// editable in the app (A18), so there is no default: a wrong zone would shift every calendar.
+// editable in the app, so there is no default: a wrong zone would shift every calendar.
 internal sealed class PlantOptions
 {
     public const string SectionName = "Plant";
@@ -11,7 +11,7 @@ internal sealed class PlantOptions
     public string? TimeZone { get; init; }
 }
 
-// AC-41: a missing value or one that is not an IANA zone id stops startup, naming the value.
+// A missing value or one that is not an IANA zone id stops startup, naming the value.
 internal sealed class PlantOptionsValidator : IValidateOptions<PlantOptions>
 {
     private const string SettingName = $"{PlantOptions.SectionName}:{nameof(PlantOptions.TimeZone)}";
@@ -25,7 +25,7 @@ internal sealed class PlantOptionsValidator : IValidateOptions<PlantOptions>
                 + "the IANA time zone id of the plant, for example Europe/Berlin.");
         }
 
-        // .NET also finds Windows zone ids; only an IANA id may be configured (ARCHITECTURE.md section "Time rules").
+        //.NET also finds Windows zone ids; only an IANA id may be configured.
         bool isIanaZone = TimeZoneInfo.TryFindSystemTimeZoneById(options.TimeZone, out TimeZoneInfo? zone) && zone.HasIanaId;
         return isIanaZone
             ? ValidateOptionsResult.Success

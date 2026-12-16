@@ -35,7 +35,7 @@ internal sealed class ResourceTypeRegister(
     }
 
     // Locks the row first, so a machine or routing stage cannot be given the type while it is
-    // checked and deleted (DEC-66).
+    // checked and deleted.
     public async Task DeleteAsync(int id, CancellationToken cancellationToken)
     {
         await using OpenTransaction transaction = await requestTransaction.BeginAsync(context, cancellationToken);

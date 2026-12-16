@@ -5,8 +5,8 @@ using TireScheduler.Api.Queries.Orders;
 
 namespace TireScheduler.Api.Queries.Schedule;
 
-// The unscheduled-lots queue (F-SCH-7): the lots whose derived status in the version is
-// Unscheduled, in the order list's default sort, then by stage (AC-174).
+// The unscheduled-lots queue: the lots whose derived status in the version is
+// Unscheduled, in the order list's default sort, then by stage.
 internal sealed class UnscheduledLotReader(IOrderReader orders, IPlacementReader placements, ILotProgressReader progress)
 {
     public async Task<IReadOnlyList<UnscheduledLotResponse>> ListAsync(string versionId, CancellationToken cancellationToken)

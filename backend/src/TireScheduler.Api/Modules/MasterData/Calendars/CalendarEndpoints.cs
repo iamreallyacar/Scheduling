@@ -4,7 +4,7 @@ using TireScheduler.Api.Security;
 
 namespace TireScheduler.Api.Modules.MasterData.Calendars;
 
-// No endpoint creates or deletes a calendar: v1 has exactly one (A3, AC-44).
+// No endpoint creates or deletes a calendar: v1 has exactly one.
 internal static class CalendarEndpoints
 {
     public static void Map(RouteGroupBuilder api)

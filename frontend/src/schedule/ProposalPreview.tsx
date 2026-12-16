@@ -15,7 +15,7 @@ interface ProposalPreviewProps {
   orderNo: string;
 }
 
-/** The machines a proposal uses, with what is stored on them and the proposed bars drawn apart, over the two weeks from the first lot's start (wireframes.md section 4, A46). */
+/** The machines a proposal uses, with what is stored on them and the proposed bars drawn apart, over the two weeks from the first lot's start. */
 export function ProposalPreview({ proposal, orderNo }: ProposalPreviewProps) {
   const timeZone = usePlantTimeZone();
   const nowMs = useNow();

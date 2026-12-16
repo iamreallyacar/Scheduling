@@ -279,7 +279,7 @@ button:disabled {
   border-color: var(--danger);
 }
 
-/* Timeline (F-SCH-2): spans are placed by percent of the shown range. */
+/* Timeline: spans are placed by percent of the shown range. */
 .timeline-toolbar {
   display: flex;
   flex-direction: column;

@@ -11,7 +11,7 @@ import { narrowsTheList, orderListQueryFrom, type OrderListQuery } from './order
 import { useOrderPage } from './orderQueries';
 import { OrderStatusText } from './OrderStatusText';
 
-// F-ORD-1 and F-ORD-4: the orders the server returns for the search, filters, sort and page in
+// The orders the server returns for the search, filters, sort and page in
 // the address.
 export function OrderListPage() {
   const { canPlan } = useSignedInUser();

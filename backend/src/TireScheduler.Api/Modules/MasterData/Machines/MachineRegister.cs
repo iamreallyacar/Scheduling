@@ -4,7 +4,7 @@ using TireScheduler.Api.Errors;
 
 namespace TireScheduler.Api.Modules.MasterData.Machines;
 
-// F-MD-1. A machine is a resource (DEC-7).
+// A machine is a resource.
 internal sealed class MachineRegister(
     MasterDataDbContext context,
     IEnumerable<IResourceReferences> resourceReferences,
@@ -13,7 +13,7 @@ internal sealed class MachineRegister(
 {
     private static readonly Dictionary<string, string> FieldByUniqueIndex = new() { [MasterDataDbContext.ResourceNameIndex] = "name" };
 
-    // By type, then name (AC-30).
+    // By type, then name.
     public async Task<IReadOnlyList<ResourceResponse>> ListAsync(int? resourceTypeId, bool? isActive, CancellationToken cancellationToken) =>
         await Responses(context.Resources
                 .Where(resource => resourceTypeId == null || resource.ResourceTypeId == resourceTypeId)
@@ -45,7 +45,7 @@ internal sealed class MachineRegister(
     }
 
     // Locks the row first, so a lot cannot be placed on the resource while its type is checked and
-    // changed (DEC-33). Deactivating is always saved; its placements become R1 conflicts (A15).
+    // changed. Deactivating is always saved; its placements become R1 conflicts.
     public async Task<ResourceResponse> UpdateAsync(int id, UpdateResourceRequest request, CancellationToken cancellationToken)
     {
         int resourceTypeId = request.ResourceTypeId.Validated();
@@ -76,7 +76,7 @@ internal sealed class MachineRegister(
     }
 
     // Locks the row first, so an unavailability cannot be recorded on the resource while it is
-    // checked and deleted (DEC-33).
+    // checked and deleted.
     public async Task DeleteAsync(int id, CancellationToken cancellationToken)
     {
         await using OpenTransaction transaction = await requestTransaction.BeginAsync(context, cancellationToken);
@@ -104,7 +104,7 @@ internal sealed class MachineRegister(
         await context.Resources.FirstOrDefaultAsync(resource => resource.Id == id, cancellationToken)
         ?? throw NotFound();
 
-    // Held until the transaction ends, so the type cannot be deleted before the machine is saved (DEC-66).
+    // Held until the transaction ends, so the type cannot be deleted before the machine is saved.
     private async Task LockResourceTypeAsync(int resourceTypeId, CancellationToken cancellationToken)
     {
         if (!await context.LockRowAsync<ResourceType>(resourceTypeId, cancellationToken))

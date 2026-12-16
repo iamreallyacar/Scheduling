@@ -4,9 +4,9 @@ using TireScheduler.Api.Modules.Orders;
 using TireScheduler.Api.Modules.Scheduling;
 namespace TireScheduler.Api.Modules.Progress;
 
-// F-PRG-1: records, corrects and removes the progress of a lot (DEC-62, A47). Every write locks
+// Records, corrects and removes the progress of a lot. Every write locks
 // the order row first, as changing or cancelling the order and every placement write do, so the
-// checks on the live placement and the cancellation cannot interleave with them (AC-211). It
+// checks on the live placement and the cancellation cannot interleave with them. It
 // takes no resource lock, so it cannot wait on a placement that holds the resource and the order.
 internal sealed class ProgressRegister(
     ProgressDbContext context,
@@ -51,7 +51,7 @@ internal sealed class ProgressRegister(
         return new LotProgressResponse { LotId = lotId, ActualStart = progress.ActualStart, ActualEnd = progress.ActualEnd };
     }
 
-    // For progress entered by mistake; the lot is then Scheduled again (A47).
+    // For progress entered by mistake; the lot is then Scheduled again.
     public async Task RemoveAsync(int lotId, CancellationToken cancellationToken)
     {
         int orderId = await orders.FindOrderIdOfLotAsync(lotId, cancellationToken) ?? throw LotNotFound();
@@ -69,7 +69,7 @@ internal sealed class ProgressRegister(
         await transaction.CommitAsync(cancellationToken);
     }
 
-    // Actual times are facts, so they are checked only for what no fact can be (A47).
+    // Actual times are facts, so they are checked only for what no fact can be.
     private void ThrowOnUnfitTimes(DateTimeOffset actualStart, DateTimeOffset? actualEnd)
     {
         DateTimeOffset now = clock.GetUtcNow();
@@ -100,7 +100,7 @@ internal sealed class ProgressRegister(
         ?? (time > now ? $"The {timeName} cannot be after now; record it once it has happened." : null);
 
     // Read again under the lock: the order may have been cancelled or deleted, or its lots generated
-    // again, since the lot was looked up. A cancelled order no longer changes (A47).
+    // again, since the lot was looked up. A cancelled order no longer changes.
     private async Task<OrderSchedulingFacts> LockOrderOfLotAsync(int orderId, int lotId, CancellationToken cancellationToken)
     {
         OrderSchedulingFacts? order = await orderLocks.LockOrderAsync(orderId, cancellationToken)

@@ -11,7 +11,7 @@ internal sealed class MasterDataDbContext(DbContextOptions<MasterDataDbContext> 
 {
     public const string Schema = "master_data";
 
-    // Names of the unique indexes, used to tell the client which field is a duplicate (AC-24).
+    // Names of the unique indexes, used to tell the client which field is a duplicate.
     public const string ResourceTypeNameIndex = "UX_ResourceTypes_Name";
     public const string ResourceNameIndex = "UX_Resources_Name";
     public const string ProductCodeIndex = "UX_Products_Code";
@@ -46,7 +46,7 @@ internal sealed class MasterDataDbContext(DbContextOptions<MasterDataDbContext> 
         {
             resource.Property(r => r.Name).HasMaxLength(Resource.NameMaxLength);
             resource.HasUniqueIndexWithoutRegardToCase(r => r.Name, ResourceNameIndex);
-            // Restrict: a type or calendar that a machine references cannot be deleted (A14).
+            // Restrict: a type or calendar that a machine references cannot be deleted.
             resource.HasOne(r => r.ResourceType).WithMany().HasForeignKey(r => r.ResourceTypeId).OnDelete(DeleteBehavior.Restrict);
             resource.HasOne(r => r.Calendar).WithMany().HasForeignKey(r => r.CalendarId).OnDelete(DeleteBehavior.Restrict);
         });
@@ -85,9 +85,9 @@ internal sealed class MasterDataDbContext(DbContextOptions<MasterDataDbContext> 
         modelBuilder.Entity<RoutingStage>(stage =>
         {
             stage.HasIndex(s => new { s.ProductId, s.SequenceNo }).IsUnique();
-            // Cascade: a routing is deleted with its product (AC-33).
+            // Cascade: a routing is deleted with its product.
             stage.HasOne<Product>().WithMany().HasForeignKey(s => s.ProductId).OnDelete(DeleteBehavior.Cascade);
-            // Restrict: a type that a routing stage references cannot be deleted (A14).
+            // Restrict: a type that a routing stage references cannot be deleted.
             stage.HasOne(s => s.ResourceType).WithMany().HasForeignKey(s => s.ResourceTypeId).OnDelete(DeleteBehavior.Restrict);
             stage.ToTable("RoutingStages", table => table.HasCheckConstraint(
                 "CK_RoutingStages_DurationValues",

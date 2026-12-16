@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { CurrentUserResponse, LotResponse, OrderResponse } from '../api/generated';
 import { type FakeApiAnswer, type FakeApiRequest, plannerUser, problem, sentBody, stubApi, viewerUser } from '../testing/fakeApi';
 import { renderApp } from '../testing/renderApp';
-import { order, passengerTire, summaryOf, truckTire } from './orderSamples';
+import { order, passengerTire, summaryOf, truckTire } from '../testing/orderSamples';
 import { rowOf } from '../testing/rowOf';
 
 const ORDER_PATH = '/api/v1/orders/5';

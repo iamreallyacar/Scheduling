@@ -8,7 +8,7 @@ using TireScheduler.Engine;
 
 namespace TireScheduler.Api.Queries.Dashboard;
 
-// The planner dashboard (DEC-65), put together from the readers that already answer each part, so
+// The planner dashboard, put together from the readers that already answer each part, so
 // each rule stays in one place.
 internal sealed class DashboardReader(
     UnscheduledLotReader unscheduledLots,
@@ -19,7 +19,7 @@ internal sealed class DashboardReader(
     IMasterDataReader masterData,
     TimeProvider clock)
 {
-    // The week ahead after today (A49).
+    // The week ahead after today.
     public const int DueSoonDays = 7;
 
     public async Task<DashboardResponse> GetAsync(string versionId, CancellationToken cancellationToken)
@@ -45,7 +45,7 @@ internal sealed class DashboardReader(
     }
 
     // The orders due on or before lastDueDate that are neither completed nor cancelled, in the
-    // default sort (AC-68), with their status and late flag in the version at now (DEC-65).
+    // default sort, with their status and late flag in the version at now.
     private async Task<IReadOnlyList<OrderSummaryResponse>> ListUnfinishedDueByAsync(string versionId, DateOnly lastDueDate, DateTimeOffset now, CancellationToken cancellationToken)
     {
         OrderListCriteria dueByLastDate = new()

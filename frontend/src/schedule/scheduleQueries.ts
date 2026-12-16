@@ -32,7 +32,7 @@ export function useEarliestSlot(lotId: number, search: EarliestSlotSearch | null
 
 export type AsapProposalSearch = NonNullable<ProposeOrderAsapData['query']>;
 
-// A read, though it is a POST (DEC-60), so it is a query (DEC-58). It is asked when the review opens
+// A read, though it is a POST, so it is a query. It is asked when the review opens
 // and on [Recalculate], never on its own: the planner reviews this answer, and one from now would
 // change as time passes. It is dropped as soon as no review shows it.
 export function useAsapProposal(orderId: number, search: AsapProposalSearch) {

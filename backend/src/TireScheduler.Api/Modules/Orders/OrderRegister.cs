@@ -5,9 +5,9 @@ using TireScheduler.Api.Modules.MasterData;
 
 namespace TireScheduler.Api.Modules.Orders;
 
-// F-ORD-1 and F-ORD-3: create, change, cancel and delete orders. Every change of an existing
+// Create, change, cancel and delete orders. Every change of an existing
 // order locks its row first, so it runs one after the other with other changes and with
-// placements of its lots (ARCHITECTURE.md section "Persistence rules").
+// placements of its lots.
 internal sealed class OrderRegister(
     OrdersDbContext context,
     IMasterDataReader masterData,
@@ -40,7 +40,7 @@ internal sealed class OrderRegister(
         order.Operations.AddRange(generated.Operations);
         order.Dependencies.AddRange(generated.Dependencies);
         context.Orders.Add(order);
-        // The order is saved with all its rows or not at all (AC-17).
+        // The order is saved with all its rows or not at all.
         await context.SaveChangesRejectingDuplicatesAsync(FieldByUniqueIndex, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return order.Id;
@@ -67,7 +67,7 @@ internal sealed class OrderRegister(
                     "The product and quantity cannot change while a lot of this order is placed or started (A1).");
             }
 
-            // AC-48: generated again from the product's current routing. The lots and
+            // Generated again from the product's current routing. The lots and
             // dependencies go with their operations (cascade).
             GeneratedOperations generated = await GenerateAsync(productId, quantity, cancellationToken);
             await context.Operations.Where(operation => operation.OrderId == orderId).ExecuteDeleteAsync(cancellationToken);
@@ -85,10 +85,10 @@ internal sealed class OrderRegister(
         await transaction.CommitAsync(cancellationToken);
     }
 
-    // AC-50, AC-51. The placements of its lots that have not started leave the schedule in the
-    // same transaction, so they stop blocking machines (A13, DEC-33). Every machine is locked
+    // The placements of its lots that have not started leave the schedule in the
+    // same transaction, so they stop blocking machines. Every machine is locked
     // before the order, as a working time change does, so the two never take those placement
-    // rows in opposite orders (DEC-67, AC-223).
+    // rows in opposite orders.
     public async Task CancelAsync(int orderId, CancellationToken cancellationToken)
     {
         await using OpenTransaction transaction = await requestTransaction.BeginAsync(context, cancellationToken);
@@ -110,7 +110,7 @@ internal sealed class OrderRegister(
         await transaction.CommitAsync(cancellationToken);
     }
 
-    // A13: only a Pending order with no placement and no progress, for orders entered by mistake.
+    // Only a Pending order with no placement and no progress, for orders entered by mistake.
     public async Task DeleteAsync(int orderId, CancellationToken cancellationToken)
     {
         await using OpenTransaction transaction = await requestTransaction.BeginAsync(context, cancellationToken);
@@ -132,7 +132,7 @@ internal sealed class OrderRegister(
     }
 
     // Holds the product row until the order is saved, so the product cannot be deleted and its
-    // routing cannot be replaced while the operations are generated from it (DEC-66).
+    // routing cannot be replaced while the operations are generated from it.
     private async Task<GeneratedOperations> GenerateAsync(int productId, int quantity, CancellationToken cancellationToken)
     {
         if (!await masterDataLocks.LockProductAsync(productId, cancellationToken))
@@ -144,14 +144,14 @@ internal sealed class OrderRegister(
             ?? throw new InvalidOperationException($"Product {productId} is locked but its routing read found no product.");
         if (routing.Stages.Count == 0)
         {
-            // AC-46: without stages there is nothing to schedule.
+            // Without stages there is nothing to schedule.
             throw ApiProblemException.ValidationFailed("productId", "This product has no routing yet, so no operations can be generated for it.");
         }
 
         return OperationGenerator.Generate(routing, quantity);
     }
 
-    // Holds the order row until the transaction ends. A soft-deleted order is not found (AC-23).
+    // Holds the order row until the transaction ends. A soft-deleted order is not found.
     private async Task<Order> LockAndLoadAsync(int orderId, CancellationToken cancellationToken)
     {
         bool isLocked = await context.LockRowAsync<Order>(orderId, cancellationToken);

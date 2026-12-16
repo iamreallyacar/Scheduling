@@ -1,6 +1,6 @@
 namespace TireScheduler.Engine;
 
-// The stable codes of API.md section "Error format", one per way a rule can be broken. Each has
+// The stable violation codes, one per way a rule can be broken. Each has
 // the form rule.<rule>.<name>, because RuleViolation reads the rule from it.
 public static class RuleCodes
 {
@@ -25,7 +25,7 @@ public enum ConflictKind
 public sealed record ConflictItem(ConflictKind Kind, int Id);
 
 // One broken rule and the item it conflicts with (R7). EarliestAllowedStart is set only when a
-// placed predecessor lot holds the start back (AC-91).
+// placed predecessor lot holds the start back.
 public sealed record RuleViolation(string Code, ConflictItem Conflict, DateTimeOffset? EarliestAllowedStart)
 {
     // The rule is read from the code ("rule.R2.overlap" is R2), so the two cannot disagree.
@@ -35,7 +35,7 @@ public sealed record RuleViolation(string Code, ConflictItem Conflict, DateTimeO
 }
 
 // A placement is accepted when there are no violations; PlannedEnd is then always set. It is
-// null only when the start is outside working time, because no planned end exists then (A35).
+// null only when the start is outside working time, because no planned end exists then.
 public sealed record PlacementCheck(DateTimeOffset? PlannedEnd, IReadOnlyList<RuleViolation> Violations)
 {
     public bool IsAccepted => Violations.Count == 0;

@@ -5,7 +5,7 @@ using TireScheduler.Api.Errors;
 
 namespace TireScheduler.Api.Modules.Auth;
 
-// Checks an email and password (AC-1 to AC-4). The lockout is counted here, not by Identity's
+// Checks an email and password. The lockout is counted here, not by Identity's
 // own lockout, because that reads the system clock instead of the injected TimeProvider.
 internal sealed class PasswordSignIn(
     UserManager<User> userManager,
@@ -25,7 +25,7 @@ internal sealed class PasswordSignIn(
         }
 
         // Sign-ins of one user run one after the other, so a failure is counted on the count the
-        // attempt before it saved, and an attempt that waited sees the lockout that one set (AC-224, DEC-68).
+        // attempt before it saved, and an attempt that waited sees the lockout that one set.
         await using OpenTransaction transaction = await requestTransaction.BeginAsync(context, cancellationToken);
         if (!await context.LockRowAsync<User>(user.Id, cancellationToken))
         {

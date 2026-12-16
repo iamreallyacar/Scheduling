@@ -2,8 +2,8 @@ using TireScheduler.Api.Security;
 
 namespace TireScheduler.Api.Modules.Scheduling;
 
-// The placement writes of a version (DEC-17), the earliest-slot search that suggests one, and the
-// whole-order proposal with its commit (DEC-60); the schedule reads are served by Queries.
+// The placement writes of a version, the earliest-slot search that suggests one, and the
+// whole-order proposal with its commit; the schedule reads are served by Queries.
 internal static class PlacementEndpoints
 {
     public static void Map(RouteGroupBuilder api)

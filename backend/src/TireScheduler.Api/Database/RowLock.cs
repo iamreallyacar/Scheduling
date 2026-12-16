@@ -5,8 +5,8 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace TireScheduler.Api.Database;
 
-// Row locks (`SELECT ... FOR UPDATE`) whose schema, table and key column come from the EF model,
-// so a rename in a migration cannot leave a stale name behind (ARCHITECTURE.md section "Persistence rules").
+// Row locks (`SELECT... FOR UPDATE`) whose schema, table and key column come from the EF model,
+// so a rename in a migration cannot leave a stale name behind.
 public static class RowLock
 {
     // Holds the row until the open transaction ends; a second command that locks it waits until

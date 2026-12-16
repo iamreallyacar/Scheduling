@@ -2,7 +2,7 @@ using TireScheduler.Api.Security;
 
 namespace TireScheduler.Api.Queries.Dashboard;
 
-// The dashboard of a version (DEC-17, DEC-65).
+// The dashboard of a version.
 internal static class DashboardEndpoints
 {
     public static void Map(RouteGroupBuilder api)

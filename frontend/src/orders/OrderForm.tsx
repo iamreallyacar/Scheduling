@@ -13,14 +13,14 @@ import { ORDER_PRIORITIES, priorityOfOption } from './orderValues';
 interface OrderFormProps {
   /** The order to change, or null to create one. */
   order: OrderResponse | null;
-  /** Gets the id of the saved order, which the caller reads again (DEC-29). */
+  /** Gets the id of the saved order, which the caller reads again. */
   onSaved: (savedOrderId: number) => void;
   onClose: () => void;
 }
 
 const priorityOptions: SelectOption[] = ORDER_PRIORITIES.map((priority) => ({ value: priority, label: priority }));
 
-// Create and change send the same fields; the server decides what may change (AC-47 to AC-49).
+// Create and change send the same fields; the server decides what may change.
 export function OrderForm({ order, onSaved, onClose }: OrderFormProps) {
   const products = useProducts();
   const [orderNo, setOrderNo] = useState(order?.orderNo ?? '');

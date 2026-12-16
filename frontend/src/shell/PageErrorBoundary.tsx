@@ -8,7 +8,7 @@ interface PageErrorBoundaryState {
   failed: boolean;
 }
 
-/** AC-229: a page that fails while it is drawn shows a message instead of a blank page; the shell around it stays. */
+/** A page that fails while it is drawn shows a message instead of a blank page; the shell around it stays. */
 export class PageErrorBoundary extends Component<PageErrorBoundaryProps, PageErrorBoundaryState> {
   override state: PageErrorBoundaryState = { failed: false };
 

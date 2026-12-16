@@ -5,7 +5,7 @@ using TireScheduler.Api.Queries.Orders;
 namespace TireScheduler.Api.Queries.Schedule;
 
 // A placement that breaks a rule after a later fact, with what the schedule page shows of its
-// lot, order and machine (AC-183). Flat like the order answers (DEC-34).
+// lot, order and machine. Flat like the order answers.
 public sealed record ConflictedPlacementResponse
 {
     public required int PlacementId { get; init; }
@@ -24,7 +24,7 @@ public sealed record ConflictedPlacementResponse
 
     public required int DurationMinutes { get; init; }
 
-    // The lot's derived status in the version (DEC-63).
+    // The lot's derived status in the version.
     public required LotStatus Status { get; init; }
 
     public required LotActionsResponse Actions { get; init; }

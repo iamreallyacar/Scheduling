@@ -6,8 +6,8 @@ using TireScheduler.Engine;
 
 namespace TireScheduler.Api.Modules.Scheduling;
 
-// Builds the engine snapshot of one version from the owning modules (ARCHITECTURE.md section
-// "Data flow"). Only the engine converts plant-local shift times (ARCHITECTURE.md section "Time rules").
+// Builds the engine snapshot of one version from the owning modules. Only the engine
+// converts plant-local shift times.
 internal sealed class ScheduleSnapshotLoader(
     SchedulingDbContext context,
     IMasterDataReader masterData,
@@ -53,7 +53,7 @@ internal sealed class ScheduleSnapshotLoader(
     // The rows each rule reads, so a scope that leaves one out is visible here and not only as a
     // rule that quietly sees less: R2 the placements on the scoped resources and R3 their
     // unavailabilities; R4 the lots, dependencies and placements of the scoped orders, whose
-    // dependencies link only their own lots (A11); R8 the progress of those lots; R1 and R6 every
+    // dependencies link only their own lots; R8 the progress of those lots; R1 and R6 every
     // resource and calendar, which are always loaded whole. A scope holds placements of other
     // orders' lots without those lots, so it serves only checks of its own orders' lots (Validate,
     // ValidateRemoval); the rules over every placement get the whole version (scope null), whose

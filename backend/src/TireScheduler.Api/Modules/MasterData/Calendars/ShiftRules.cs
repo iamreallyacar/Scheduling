@@ -3,7 +3,7 @@ namespace TireScheduler.Api.Modules.MasterData.Calendars;
 // One requested shift, with its position in the request so errors can name its field path.
 internal readonly record struct RequestedShift(int Position, DayOfWeek Weekday, int StartMinuteOfDay, int EndMinuteOfDay);
 
-// The rules the shifts of a calendar must keep together (AC-42). No database: everything is passed in.
+// The rules the shifts of a calendar must keep together. No database: everything is passed in.
 internal static class ShiftRules
 {
     public static Dictionary<string, IReadOnlyList<string>> FindFieldErrors(IReadOnlyList<RequestedShift> shifts)

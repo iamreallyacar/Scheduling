@@ -2,8 +2,8 @@ using TireScheduler.Engine;
 
 namespace TireScheduler.PlantGenerator;
 
-// A generated plant as the engine's input, with nothing placed (AC-193), so engine tests and the
-// generator can run the engine on it without a database (DEC-32). Ids are numbered from 1 in the
+// A generated plant as the engine's input, with nothing placed, so engine tests and the
+// generator can run the engine on it without a database. Ids are numbered from 1 in the
 // order of the generated lists, because they exist only once the loader has written the rows.
 public static class PlantSnapshot
 {

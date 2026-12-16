@@ -8,7 +8,7 @@ internal static class OrderEndpoints
 {
     public static void Map(RouteGroupBuilder api)
     {
-        // The reads are served by Queries, which adds the derived status (DEC-29).
+        // The reads are served by Queries, which adds the derived status.
         RouteGroupBuilder orders = api.MapGroup("/orders").WithTags("Orders");
         orders.MapPost("/", async Task<Created<OrderCreatedResponse>> (OrderRequest request, OrderRegister register, CancellationToken cancellationToken) =>
             {
@@ -24,7 +24,7 @@ internal static class OrderEndpoints
             })
             .WithName("UpdateOrder")
             .RequireAuthorization(AccessPolicies.Plan);
-        // Cancelling is a state change, not a delete (ARCHITECTURE.md section "Persistence rules").
+        // Cancelling is a state change, not a delete.
         orders.MapPost("/{id:int}/cancel", async (int id, OrderRegister register, CancellationToken cancellationToken) =>
             {
                 await register.CancelAsync(id, cancellationToken);

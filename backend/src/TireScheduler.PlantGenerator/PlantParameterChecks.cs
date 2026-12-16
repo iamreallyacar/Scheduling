@@ -1,6 +1,6 @@
 namespace TireScheduler.PlantGenerator;
 
-// AC-156: parameters outside their limits fail before anything is generated, naming the
+// Parameters outside their limits fail before anything is generated, naming the
 // parameter by its path, for example "RoutingStages[1].MachineTypeName".
 internal static class PlantParameterChecks
 {
@@ -41,7 +41,7 @@ internal static class PlantParameterChecks
             AtLeast(machineTypes[position].MachineCount, 1, $"{path}.{nameof(MachineTypeParameters.MachineCount)}");
         }
 
-        // The API stores machine names trimmed and unique without regard to case (AC-141), and
+        // The API stores machine names trimmed and unique without regard to case, and
         // every machine name starts with its prefix, so equal prefixes would repeat names.
         HashSet<string> seenPrefixes = new(StringComparer.OrdinalIgnoreCase);
         for (int position = 0; position < machineTypes.Count; position++)

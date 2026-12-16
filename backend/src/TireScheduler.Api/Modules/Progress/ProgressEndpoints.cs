@@ -2,7 +2,7 @@ using TireScheduler.Api.Security;
 
 namespace TireScheduler.Api.Modules.Progress;
 
-// The progress writes of a lot (DEC-62); the reads that show progress are served by Queries.
+// The progress writes of a lot; the reads that show progress are served by Queries.
 internal static class ProgressEndpoints
 {
     public static void Map(RouteGroupBuilder api)

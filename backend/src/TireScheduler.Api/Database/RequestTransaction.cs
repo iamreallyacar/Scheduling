@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace TireScheduler.Api.Database;
 
-// The one database transaction of a request (DEC-33). Every module context of a request runs on
+// The one database transaction of a request. Every module context of a request runs on
 // the same connection, so a module that a command calls through its public interface or a port
 // joins the transaction the command began, and the rows of both commit or roll back together.
 // A transaction still open when the request ends is rolled back.

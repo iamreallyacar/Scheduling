@@ -4,8 +4,8 @@ using Microsoft.AspNetCore.Http.Metadata;
 namespace TireScheduler.Api.Errors;
 
 // Checks the body of an endpoint before the endpoint runs and reports every invalid field,
-// nested ones included, in one answer (AC-21). Added to every endpoint of a group, so no
-// endpoint needs a step of its own (AC-163, DEC-35).
+// nested ones included, in one answer. Added to every endpoint of a group, so no
+// endpoint needs a step of its own.
 internal static class RequestBodyValidation
 {
     public static void AddTo(EndpointBuilder endpoint) =>
@@ -30,7 +30,7 @@ internal static class RequestBodyValidation
 
         return invocation =>
         {
-            // A missing body never gets here: the framework rejects it as malformed (AC-22).
+            // A missing body never gets here: the framework rejects it as malformed.
             if (invocation.Arguments[bodyPosition] is { } body)
             {
                 Dictionary<string, IReadOnlyList<string>> fieldErrors = RequestBodyValidator.FindFieldErrors(body);

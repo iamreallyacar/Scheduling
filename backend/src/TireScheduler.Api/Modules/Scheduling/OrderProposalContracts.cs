@@ -3,7 +3,7 @@ using TireScheduler.Api.Modules.MasterData;
 
 namespace TireScheduler.Api.Modules.Scheduling;
 
-// A whole-order proposal (DEC-60): nothing is saved. Every lot of the order is listed, placed or
+// A whole-order proposal: nothing is saved. Every lot of the order is listed, placed or
 // proposed, in stage then lot order, so the review needs no second read. Times in UTC.
 public sealed record OrderProposalResponse
 {
@@ -36,11 +36,11 @@ public sealed record ProposalLotResponse
 
     public required DateTimeOffset PlannedEnd { get; init; }
 
-    // False for a lot placed already, which the commit leaves where it is (AC-130).
+    // False for a lot placed already, which the commit leaves where it is.
     public required bool IsProposed { get; init; }
 }
 
-// The proposal sent back unchanged: its start and its proposed lots (AC-200).
+// The proposal sent back unchanged: its start and its proposed lots.
 public sealed record OrderProposalCommitRequest
 {
     [Required]

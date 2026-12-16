@@ -1,6 +1,6 @@
 namespace TireScheduler.PlantGenerator;
 
-// Planned maintenance and breakdowns per machine and week (A33): starts from 06:00 to 18:00 on
+// Planned maintenance and breakdowns per machine and week: starts from 06:00 to 18:00 on
 // the 15-minute grid of a working day, at least an hour apart on one machine. A candidate that
 // would come closer to one already drawn is left out, so an open-ended breakdown is always the
 // last of its machine.
@@ -53,7 +53,7 @@ internal static class DowntimeGeneration
         DateOnly day = random.Pick(daysOfWeek);
         int startMinute = FirstStartMinute + (GridMinutes * random.Next(GridStepsToLastStart + 1));
         // Drawn even when the downtime turns out open-ended: the draw order is part of what a seed
-        // means (AC-151), so skipping an unused draw would change every seeded plant.
+        // means, so skipping an unused draw would change every seeded plant.
         int duration = random.Draw(downtime.DurationMinutes);
         int? durationMinutes = random.Chance(openEndedShare) ? null : duration;
         string reason = kind == UnavailabilityKind.Planned ? "Planned maintenance" : "Breakdown";

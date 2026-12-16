@@ -6,7 +6,7 @@ using TireScheduler.Api.Security;
 
 namespace TireScheduler.Api.Modules.Auth;
 
-// Registration point for the Auth module (ARCHITECTURE.md sections "Structure" and "Access rules"): users, sign-in and
+// Registration point for the Auth module: users, sign-in and
 // the session. The access policies themselves are in Security, because every module names them.
 public static class AuthModule
 {

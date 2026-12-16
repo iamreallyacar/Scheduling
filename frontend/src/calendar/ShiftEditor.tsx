@@ -22,7 +22,7 @@ function weekdayOfOption(optionValue: string): DayOfWeek | typeof NOTHING_CHOSEN
   return weekday;
 }
 
-// The shifts of a calendar are edited together and saved as one weekly list (A26). Field names
+// The shifts of a calendar are edited together and saved as one weekly list. Field names
 // are the paths the API uses in `errors`, so each message lands next to its field.
 export function ShiftEditor({ calendar }: { calendar: CalendarResponse }) {
   const [draft, setDraft] = useState(() => draftFromCalendar(calendar));

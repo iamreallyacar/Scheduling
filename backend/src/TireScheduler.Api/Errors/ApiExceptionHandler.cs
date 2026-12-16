@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace TireScheduler.Api.Errors;
 
-// Turns every exception that leaves an endpoint into problem details (API.md section "Error format").
+// Turns every exception that leaves an endpoint into problem details.
 internal sealed partial class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)

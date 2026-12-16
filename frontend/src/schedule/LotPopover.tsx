@@ -9,7 +9,7 @@ import { ViolationList, type ConflictLinkRenderer } from './ViolationList';
 
 interface LotPopoverProps {
   bar: TimelineBar;
-  /** The violations the conflict list holds for the placement, empty when it holds none (DEC-46); null until the list has loaded (DEC-52). */
+  /** The violations the conflict list holds for the placement, empty when it holds none; null until the list has loaded. */
   violations: readonly RuleViolation[] | null;
   renderConflictLink: ConflictLinkRenderer;
   /** Opens the placement form; null when the user cannot plan. */
@@ -17,7 +17,7 @@ interface LotPopoverProps {
   onClose: () => void;
 }
 
-/** A bar's lot as the API returns it (AC-190). Removal goes through the placement form (DEC-46). */
+/** A bar's lot as the API returns it. Removal goes through the placement form. */
 export function LotPopover({ bar, violations, renderConflictLink, onMove, onClose }: LotPopoverProps) {
   const timeZone = usePlantTimeZone();
   const { placement, resource } = bar;

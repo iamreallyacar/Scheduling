@@ -4,7 +4,7 @@ import { barsOf } from './timelineBars';
 import type { ConflictLinkRenderer } from './ViolationList';
 
 /**
- * Links a violation to its conflicting item when the shown timeline holds it (AC-191, DEC-46): a
+ * Links a violation to its conflicting item when the shown timeline holds it: a
  * machine and an unavailability to the machine page, a placement and a lot to that bar.
  */
 export function conflictLinksOn(timeline: TimelineResponse | undefined, onShowPlacement: (placementId: number) => void): ConflictLinkRenderer {

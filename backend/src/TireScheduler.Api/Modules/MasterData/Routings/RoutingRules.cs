@@ -4,10 +4,10 @@ namespace TireScheduler.Api.Modules.MasterData.Routings;
 
 internal readonly record struct StageLink(int PredecessorSequenceNo, int SuccessorSequenceNo, int MinLagMinutes);
 
-// The rules a routing must keep as a whole (AC-35, AC-36). No database: everything is passed in.
+// The rules a routing must keep as a whole. No database: everything is passed in.
 internal static class RoutingRules
 {
-    // DEC-69: keeps the recursive cycle check shallow; a tire routing has a handful of stages.
+    // Keeps the recursive cycle check shallow; a tire routing has a handful of stages.
     public const int MaxStageCount = 50;
 
     public static bool AreNumberedFromOneWithoutGaps(IEnumerable<int> sequenceNumbers) =>

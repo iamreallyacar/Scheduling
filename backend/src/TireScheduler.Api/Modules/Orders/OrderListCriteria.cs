@@ -1,7 +1,7 @@
 namespace TireScheduler.Api.Modules.Orders;
 
-// What the order list filters and sorts on among the stored order fields (DEC-31). Texts are
-// matched as A29 describes; null or empty means no filter.
+// What the order list filters and sorts on among the stored order fields. Texts are
+// matched literally without wildcards, case-insensitively; null or empty means no filter.
 public sealed record OrderListCriteria
 {
     public required string? SearchText { get; init; }
@@ -17,7 +17,7 @@ public sealed record OrderListCriteria
     public required OrderSort Sort { get; init; }
 }
 
-// Orders with the same value follow the order number (AC-68).
+// Orders with the same value follow the order number.
 public sealed record OrderSort
 {
     public required OrderSortField Field { get; init; }

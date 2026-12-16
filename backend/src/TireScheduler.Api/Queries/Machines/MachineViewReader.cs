@@ -5,7 +5,7 @@ using TireScheduler.Api.Modules.Scheduling;
 
 namespace TireScheduler.Api.Queries.Machines;
 
-// The machine reads (DEC-39): what MasterData stores, with the status derived at the current time.
+// The machine reads: what MasterData stores, with the status derived at the current time.
 internal sealed class MachineViewReader(
     IMasterDataReader masterData,
     IUnavailabilityReader unavailabilities,
@@ -26,7 +26,7 @@ internal sealed class MachineViewReader(
             clock.GetUtcNow(),
             cancellationToken);
         // A lot runs on its live placement's machine (domain-model.md section 2), whatever the
-        // planned times say (AC-214).
+        // planned times say.
         IReadOnlyDictionary<int, PlacementValues> placementsOfRunningLots = await placements.PlacementsOfLotsAsync(
             ScheduleVersionAlias.Live,
             await progress.InProgressLotIdsAsync(cancellationToken),

@@ -10,9 +10,9 @@ public sealed record LoaderSettings(
     Uri ApiUrl,
     string Email,
     string Password,
-    // --schedule: place every generated order in the live schedule after loading (DEC-61).
+    // --schedule: place every generated order in the live schedule after loading.
     bool PlaceSchedule,
-    // Seconds one request may take (AC-227).
+    // Seconds one request may take.
     int RequestTimeoutSeconds = LoaderSettings.DefaultRequestTimeoutSeconds)
 {
     public const int DefaultRequestTimeoutSeconds = 300;

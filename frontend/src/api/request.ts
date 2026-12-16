@@ -1,7 +1,7 @@
 import type { AntiforgeryTokenResponse, GetAntiforgeryTokenData } from './generated';
 import { ApiProblemError, PROBLEM_CODE_AUTH_ANTIFORGERY, readProblem, unreachableServerProblem } from './problem';
 
-export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
+type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 // The shape of the generated `...Data` types: what one endpoint takes and where it lives.
 interface EndpointData {
@@ -22,7 +22,7 @@ export function forgetAntiforgeryToken(): void {
 /**
  * Calls one API endpoint. The generated functions in `generated/endpoints.gen.ts` call it with
  * the method, url and response type of their operation and check `data` against its `...Data`
- * type (DEC-37), so pages never call it directly.
+ * type, so pages never call it directly.
  * Any answer that is not a success is thrown as ApiProblemError.
  */
 export async function requestApi<TResponse>(method: HttpMethod, data: EndpointData): Promise<TResponse> {
@@ -81,7 +81,7 @@ function buildUrl(data: EndpointData): string {
   return search.size > 0 ? `${path}?${search.toString()}` : path;
 }
 
-/** Query values as URL parameters; a list repeats the parameter once per value (API.md section "Conventions"). */
+/** Query values as URL parameters; a list repeats the parameter once per value. */
 export function searchParamsOf(query: NonNullable<EndpointData['query']>): URLSearchParams {
   const search = new URLSearchParams();
   for (const [name, value] of Object.entries(query)) {

@@ -9,7 +9,7 @@ public sealed record LoadSummary(int MachineTypes, int Machines, int Shifts, int
 internal sealed record WrittenPlant(LoadSummary Summary, string PlantTimeZone, IReadOnlyDictionary<string, int> OrderIdsByNo);
 
 // Writes a generated plant through the API, master data first and orders last, so every row
-// passes the validation of user input (DEC-32). Ids of written rows are looked up by name.
+// passes the validation of user input. Ids of written rows are looked up by name.
 internal sealed class PlantWriter(SchedulerApiClient api)
 {
     public async Task<WrittenPlant> WriteAsync(GeneratedPlant plant, CancellationToken cancellationToken)
@@ -32,7 +32,7 @@ internal sealed class PlantWriter(SchedulerApiClient api)
         return new WrittenPlant(summary, plantTimeZone, orderIds);
     }
 
-    // A31: generated rows never mix with entered ones.
+    // Generated rows never mix with entered ones.
     private async Task EnsureEmptyAsync(CancellationToken cancellationToken)
     {
         NamedItem[] resourceTypes = await api.GetAsync<NamedItem[]>("/resource-types", cancellationToken);
@@ -102,7 +102,7 @@ internal sealed class PlantWriter(SchedulerApiClient api)
         return plantDefault.TimeZone;
     }
 
-    // The generated starts are plant-local (A33) and the API takes UTC.
+    // The generated starts are plant-local and the API takes UTC.
     private async Task WriteUnavailabilitiesAsync(GeneratedPlant plant, Dictionary<string, int> machineIds, string plantTimeZone, CancellationToken cancellationToken)
     {
         foreach (GeneratedUnavailability unavailability in plant.Unavailabilities)
@@ -141,7 +141,7 @@ internal sealed class PlantWriter(SchedulerApiClient api)
         return idByOrderNo;
     }
 
-    // Shift times are plant-local "HH:mm", with "24:00" for the midnight that ends the day (API.md section "Conventions").
+    // Shift times are plant-local "HH:mm", with "24:00" for the midnight that ends the day.
     private static string ShiftTime(int minuteOfDay) =>
         string.Create(CultureInfo.InvariantCulture, $"{minuteOfDay / 60:00}:{minuteOfDay % 60:00}");
 }

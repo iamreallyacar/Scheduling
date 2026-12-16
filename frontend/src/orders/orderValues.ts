@@ -30,5 +30,5 @@ export function priorityOfOption(optionValue: string): OrderPriority {
   return priority;
 }
 
-/** Said for a placed lot whose answer allows no place or move: it has started and stays on its machine (R8, DEC-63, DEC-70). */
+/** Said for a placed lot whose answer allows no place or move: it has started and stays on its machine(R8). */
 export const STARTED_LOT_NOTE = 'Started, so it stays on its machine.';

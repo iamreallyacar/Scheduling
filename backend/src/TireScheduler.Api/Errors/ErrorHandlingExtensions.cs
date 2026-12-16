@@ -14,7 +14,7 @@ public static class ErrorHandlingExtensions
         services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
         services.ConfigureHttpJsonOptions(options =>
         {
-            // Strict: "5" is not accepted for a number, so wrong value types are rejected (AC-22).
+            // Strict: "5" is not accepted for a number, so wrong value types are rejected.
             options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
             options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false));
         });
@@ -30,7 +30,7 @@ public static class ErrorHandlingExtensions
     }
 
     // Every endpoint of the group that reads a body, nested groups included, has it checked
-    // before it runs (DEC-35).
+    // before it runs.
     public static RouteGroupBuilder ValidateRequestBodies(this RouteGroupBuilder group)
     {
         ((IEndpointConventionBuilder)group).Add(RequestBodyValidation.AddTo);

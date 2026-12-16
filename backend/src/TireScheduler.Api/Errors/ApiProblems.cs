@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace TireScheduler.Api.Errors;
 
-// Builds the problem details bodies of API.md section "Error format".
+// Builds the problem details bodies.
 public static class ApiProblems
 {
     public const string CodeField = "code";

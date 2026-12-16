@@ -4,7 +4,7 @@ import { QueryResult } from '../forms/QueryResult';
 import type { PlacementTarget } from './placementTarget';
 import { useUnscheduledLots } from './scheduleQueries';
 
-/** The lots that wait for placement, in the order the API returns them (F-SCH-7, AC-175). */
+/** The lots that wait for placement, in the order the API returns them. */
 export function UnscheduledLotQueue({ onPlace }: { onPlace: ((target: PlacementTarget) => void) | null }) {
   const unscheduledLots = useUnscheduledLots();
   return (

@@ -5,7 +5,7 @@ using TireScheduler.Api.Errors;
 
 namespace TireScheduler.Api.Modules.MasterData.Calendars;
 
-// F-MD-5: the calendars and their weekly shifts. v1 has only the plant default (A3).
+// The calendars and their weekly shifts. v1 has only the plant default.
 internal sealed class CalendarRegister(
     MasterDataDbContext context,
     RequestTransaction requestTransaction,
@@ -68,7 +68,7 @@ internal sealed class CalendarRegister(
         Id = calendar.Id,
         Name = calendar.Name,
         IsPlantDefault = calendar.IsPlantDefault,
-        // Every calendar is in the plant time zone (AC-41); the validator has checked the setting at startup.
+        // Every calendar is in the plant time zone; the validator has checked the setting at startup.
         TimeZone = plantOptions.Value.TimeZone!,
         Shifts = calendar.Shifts
             .OrderBy(shift => ShiftTimes.WeekdayOrder(shift.Weekday))

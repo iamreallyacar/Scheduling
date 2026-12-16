@@ -14,7 +14,7 @@ interface ConflictListProps {
   renderConflictLink: ConflictLinkRenderer;
 }
 
-/** The placements that later facts made break a rule (F-SCH-4, AC-184). The server finds them; the page only lists them. */
+/** The placements that later facts made break a rule. The server finds them; the page only lists them. */
 export function ConflictList({ onMove, renderConflictLink }: ConflictListProps) {
   const conflictedPlacements = useConflictedPlacements();
   return (

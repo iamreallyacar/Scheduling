@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace TireScheduler.Api.Modules.MasterData.Calendars;
 
-// The shifts of a calendar are saved as one weekly list (A26).
+// The shifts of a calendar are saved as one weekly list.
 public sealed record CalendarShiftsRequest
 {
     [Required]

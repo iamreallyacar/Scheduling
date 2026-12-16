@@ -20,15 +20,15 @@ interface AsapProposalReviewProps {
   onClose: () => void;
 }
 
-// F-SCH-16 (wireframes.md section 4). The server proposes, checks every rule and says whether the
-// order would be late (DEC-60); the review shows its answer and saves only on commit, sending
+// The server proposes, checks every rule and says whether the
+// order would be late; the review shows its answer and saves only on commit, sending
 // the proposal unchanged.
 export function AsapProposalReview({ order, onClose }: AsapProposalReviewProps) {
   const timeZone = usePlantTimeZone();
   const [notBefore, setNotBefore] = useState('');
   // The text the shown proposal was asked with; display state only, the server decides the proposal.
   const [askedText, setAskedText] = useState('');
-  // Without notBefore the server proposes from its own now (AC-125).
+  // Without notBefore the server proposes from its own now.
   const [search, setSearch] = useState<AsapProposalSearch>({});
   const [timeProblem, setTimeProblem] = useState<ApiProblem | null>(null);
   const proposal = useAsapProposal(order.id, search);

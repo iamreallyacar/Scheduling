@@ -18,7 +18,7 @@ interface UnavailabilityFormProps {
   onClose: () => void;
 }
 
-// F-MNT-1. Times are typed on the plant's wall clock and sent in UTC (A38); the server checks them.
+// Times are typed on the plant's wall clock and sent in UTC; the server checks them.
 export function UnavailabilityForm({ resourceId, unavailability, onClose }: UnavailabilityFormProps) {
   const timeZone = usePlantTimeZone();
   const [kind, setKind] = useState<string>(unavailability?.kind ?? NOTHING_CHOSEN);

@@ -4,7 +4,7 @@ using TireScheduler.Api.Modules.Scheduling;
 
 namespace TireScheduler.Api.Modules.Progress;
 
-// Registration point for the Progress module (ARCHITECTURE.md section "Structure").
+// Registration point for the Progress module.
 public static class ProgressModule
 {
     public static IServiceCollection AddProgressModule(this IServiceCollection services)

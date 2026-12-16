@@ -7,7 +7,7 @@ import { ORDER_PRIORITIES, ORDER_STATUS_LABELS, ORDER_STATUSES } from './orderVa
 interface OrderFilterFormProps {
   /** The query the list shows now; the form starts from it. */
   query: OrderListQuery;
-  /** The list's problem, so a rejected value is shown next to its field (AC-149). */
+  /** The list's problem, so a rejected value is shown next to its field. */
   problem: ApiProblem | null;
   /** Gets the new query, without a page, so the list starts again at page 1. */
   onApply: (query: OrderListQuery) => void;
@@ -18,7 +18,7 @@ const ANY = '';
 
 // Shown when the address names no sort.
 const DEFAULT_SORT_FIELD = 'dueDate';
-// The list item fields the server sorts by (AC-68).
+// The list item fields the server sorts by.
 const sortFieldOptions: SelectOption[] = [
   { value: DEFAULT_SORT_FIELD, label: 'Due date' },
   { value: 'orderNo', label: 'Order number' },
@@ -36,8 +36,8 @@ const lateOptions: SelectOption[] = [
   { value: 'false', label: 'Not late' },
 ];
 
-// F-ORD-4: search, filters and sort of the order list. It only collects values; the server
-// filters and sorts (AC-150).
+// Search, filters and sort of the order list. It only collects values; the server
+// filters and sorts.
 export function OrderFilterForm({ query, problem, onApply }: OrderFilterFormProps) {
   const [search, setSearch] = useState(query.search ?? '');
   const [customer, setCustomer] = useState(query.customer ?? '');

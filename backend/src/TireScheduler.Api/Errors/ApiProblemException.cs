@@ -27,7 +27,7 @@ public sealed class ApiProblemException : Exception
     public IReadOnlyDictionary<string, IReadOnlyList<string>>? FieldErrors { get; }
 
     // Further fields of the problem details, for example `rule`, `conflict` and `violations` of a
-    // scheduling rule violation (API.md section "Error format").
+    // scheduling rule violation.
     public IReadOnlyDictionary<string, object>? Extensions { get; }
 
     // Extensions carry the item a rejection names, for example the `lotId` of a lot without a slot.

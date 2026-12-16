@@ -4,7 +4,7 @@ using TireScheduler.Api.Modules.Scheduling;
 
 namespace TireScheduler.Api.Modules.Progress;
 
-// Answers the ports of Orders and Scheduling (DEC-16) and the reads of Queries (DEC-62) from the
+// Answers the ports of Orders and Scheduling and the reads of Queries from the
 // stored progress. A lot is started once it has a row and completed once the row has an end.
 internal sealed class LotProgressFacts(ProgressDbContext context) : ILotProgress, ILotProgressStates, ILotProgressReader
 {

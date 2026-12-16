@@ -1,6 +1,6 @@
 namespace TireScheduler.PlantGenerator;
 
-// The inputs of a generated plant (TASKS.md section "M2-7 synthetic plant generator").
+// The inputs of a generated plant.
 public sealed record PlantParameters
 {
     public required IReadOnlyList<MachineTypeParameters> MachineTypes { get; init; }

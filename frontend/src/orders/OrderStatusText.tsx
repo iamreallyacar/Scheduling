@@ -1,7 +1,7 @@
 import type { OrderStatus } from '../api/generated';
 import { ORDER_STATUS_LABELS } from './orderValues';
 
-// Shows the status and late flag the server derived (F-ORD-2); it decides neither.
+// Shows the status and late flag the server derived; it decides neither.
 export function OrderStatusText({ status, isLate }: { status: OrderStatus; isLate: boolean }) {
   return (
     <>

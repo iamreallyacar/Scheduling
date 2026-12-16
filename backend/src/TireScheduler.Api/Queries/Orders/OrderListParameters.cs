@@ -3,8 +3,8 @@ using TireScheduler.Api.Modules.Orders;
 
 namespace TireScheduler.Api.Queries.Orders;
 
-// The query parameters of the order list as sent (API.md section "Conventions"). Values of the
-// wrong type never get here: the framework rejects them as request.malformed (AC-149).
+// The query parameters of the order list as sent. Values of the
+// wrong type never get here: the framework rejects them as request.malformed.
 internal sealed record OrderListParameters
 {
     public required int? Page { get; init; }
@@ -41,7 +41,7 @@ internal sealed record OrderListParameters
         ["createdAt"] = OrderSortField.CreatedAt,
     };
 
-    // Every field error at once (AC-21), or the request ready for the reader.
+    // Every field error at once, or the request ready for the reader.
     public OrderListRequest ToRequest()
     {
         Dictionary<string, IReadOnlyList<string>> fieldErrors = [];

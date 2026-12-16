@@ -51,7 +51,7 @@ internal static class AuthEndpoints
         CancellationToken cancellationToken)
     {
         User user = await FindSignedInUserAsync(httpContext.User, userManager);
-        // Lock the user row so a concurrent sign-in attempt cannot cause a concurrency failure (AC-238, DEC-68).
+        // Lock the user row so a concurrent sign-in attempt cannot cause a concurrency failure.
         await using OpenTransaction transaction = await requestTransaction.BeginAsync(context, cancellationToken);
         if (!await context.LockRowAsync<User>(user.Id, cancellationToken))
         {
@@ -59,7 +59,7 @@ internal static class AuthEndpoints
         }
 
         await context.Entry(user).ReloadAsync(cancellationToken);
-        // A new security stamp ends every session of this user, also a copied cookie (AC-5, A21).
+        // A new security stamp ends every session of this user, also a copied cookie.
         IdentityResult result = await userManager.UpdateSecurityStampAsync(user);
         if (!result.Succeeded)
         {

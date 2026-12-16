@@ -2,8 +2,8 @@ using System.ComponentModel.DataAnnotations;
 
 namespace TireScheduler.Api.Modules.MasterData.Routings;
 
-// A routing is read and saved as a whole (AC-34). A dependency names its stages by sequence
-// number, because stage ids do not survive a save (A24).
+// A routing is read and saved as a whole. A dependency names its stages by sequence
+// number, because stage ids do not survive a save.
 public sealed record RoutingRequest
 {
     [Required]
@@ -34,7 +34,7 @@ public sealed record RoutingStageRequest
 }
 
 // The lag has no range annotation: a negative lag is answered as `routing.invalid_dependency`
-// with the other dependency faults (AC-36), not as a field error.
+// with the other dependency faults, not as a field error.
 public sealed record RoutingDependencyRequest
 {
     [Required]

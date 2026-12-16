@@ -14,7 +14,7 @@ import { SchedulePage } from './schedule/SchedulePage';
 import { AppShell } from './shell/AppShell';
 import { NotFoundPage } from './shell/NotFoundPage';
 
-// Routes per module area (ARCHITECTURE.md section "Frontend rules").
+// Routes per module area.
 export function App() {
   return (
     <Routes>

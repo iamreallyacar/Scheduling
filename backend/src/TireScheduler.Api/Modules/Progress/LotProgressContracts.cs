@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace TireScheduler.Api.Modules.Progress;
 
-// Records or corrects the progress of a lot as a whole (A47). Times in UTC.
+// Records or corrects the progress of a lot as a whole. Times in UTC.
 public sealed record LotProgressRequest
 {
     [Required]

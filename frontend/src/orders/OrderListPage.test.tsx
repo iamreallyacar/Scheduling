@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { CurrentUserResponse, OrderPageResponse } from '../api/generated';
 import { adminUser, type FakeApiAnswer, type FakeApiRequest, plannerUser, problem, sentBody, stubApi, viewerUser } from '../testing/fakeApi';
 import { renderApp } from '../testing/renderApp';
-import { order, passengerTire, summaryOf, truckTire } from './orderSamples';
+import { order, passengerTire, summaryOf, truckTire } from '../testing/orderSamples';
 import { rowOf } from '../testing/rowOf';
 
 type OrderPageAnswer = OrderPageResponse | ((request: FakeApiRequest) => OrderPageResponse);

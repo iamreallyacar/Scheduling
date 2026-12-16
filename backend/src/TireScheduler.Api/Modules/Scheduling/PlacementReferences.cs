@@ -5,7 +5,7 @@ using TireScheduler.Api.Modules.MasterData;
 namespace TireScheduler.Api.Modules.Scheduling;
 
 // Tells MasterData which placement is on a resource, in any version, so the resource is neither
-// deleted (AC-20) nor given another type (AC-77) while lots are planned on it (A14).
+// deleted nor given another type while lots are planned on it.
 internal sealed class PlacementReferences(SchedulingDbContext context) : IResourceReferences, IResourcePlacementReferences
 {
     public Task<string?> FindItemUsingResourceAsync(int resourceId, CancellationToken cancellationToken) =>

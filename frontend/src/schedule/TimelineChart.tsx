@@ -4,7 +4,7 @@ import { usePlantTimeZone } from '../calendar/plantTimeZone';
 import { RESOURCE_STATUS_LABELS, UNAVAILABILITY_KIND_LABELS } from '../machines/machineValues';
 import { addDays, DAYS_SHOWN, type TimelineZoom } from './timelineRange';
 
-/** A placement that is not stored yet, drawn apart from the stored ones (wireframes.md section 4). */
+/** A placement that is not stored yet, drawn apart from the stored ones. */
 export interface ProposedTimelineBar {
   lotId: number;
   resourceId: number;
@@ -18,7 +18,7 @@ interface TimelineChartProps {
   firstDay: string;
   zoom: TimelineZoom;
   nowMs: number;
-  /** The placements drawn as conflicted (DEC-46). */
+  /** The placements drawn as conflicted. */
   conflictedPlacementIds: ReadonlySet<number>;
   selectedPlacementId: number | null;
   /** Null draws the bars without a way to select them, as in a preview. */
@@ -34,8 +34,8 @@ interface ShownRange {
 
 const HOURS_BETWEEN_DAY_TICKS = 6;
 
-// F-SCH-2, read-only (wireframes.md section 2): what the API returns, drawn on the shown range. The
-// chart decides no rule and filters nothing; it draws every machine and bar it is given (AC-189), so
+// Read-only timeline: what the API returns, drawn on the shown range. The
+// chart decides no rule and filters nothing; it draws every machine and bar it is given, so
 // the caller decides what is shown.
 export function TimelineChart({ timeline, firstDay, zoom, nowMs, conflictedPlacementIds, selectedPlacementId, onSelect, proposedBars = [] }: TimelineChartProps) {
   const timeZone = usePlantTimeZone();
@@ -172,7 +172,7 @@ function percentOf(share: number): string {
   return `${(share * 100).toFixed(3)}%`;
 }
 
-// The time between the working periods the API returns, which are ordered and do not overlap (DEC-45).
+// The time between the working periods the API returns, which are ordered and do not overlap.
 function nonWorkingSpans(resource: TimelineResourceResponse, range: ShownRange): [number, number][] {
   const spans: [number, number][] = [];
   let workedUntil = range.startMs;

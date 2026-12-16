@@ -3,7 +3,7 @@ import type { RuleViolation } from '../api/problem';
 import { formatPlantTime } from '../calendar/plantClock';
 import { usePlantTimeZone } from '../calendar/plantTimeZone';
 
-/** Renders the link to a violation's conflicting item, or null when there is none to show (AC-191). */
+/** Renders the link to a violation's conflicting item, or null when there is none to show. */
 export type ConflictLinkRenderer = (conflict: RuleViolation['conflict']) => ReactNode;
 
 interface ViolationListProps {
@@ -12,7 +12,7 @@ interface ViolationListProps {
   renderConflictLink?: ConflictLinkRenderer | undefined;
 }
 
-/** Every broken rule with its text and code, as the server returns them (R7, DEC-42). */
+/** Every broken rule with its text and code, as the server returns them(R7). */
 export function ViolationList({ violations, renderConflictLink }: ViolationListProps) {
   const timeZone = usePlantTimeZone();
   if (violations.length === 0) {

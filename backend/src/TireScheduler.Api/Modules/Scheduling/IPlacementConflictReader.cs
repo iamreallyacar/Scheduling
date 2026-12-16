@@ -1,6 +1,6 @@
 namespace TireScheduler.Api.Modules.Scheduling;
 
-// The public read interface of Scheduling for the conflict list in Queries (F-SCH-4, AC-183):
+// The public read interface of Scheduling for the conflict list in Queries:
 // the placements that break a rule after a later fact, checked by the engine's FindConflicts
 // over the stored planned ends. `live` names the live version; one that does not exist is 404.
 public interface IPlacementConflictReader

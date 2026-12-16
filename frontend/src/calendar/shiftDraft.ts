@@ -2,7 +2,7 @@ import type { CalendarResponse, CalendarShiftsRequest, DayOfWeek } from '../api/
 
 // The shifts of a calendar as they are being edited. Fields hold what the Admin typed; nothing
 // is checked here, the server decides what is valid.
-export interface ShiftDraft {
+interface ShiftDraft {
   /** Identifies the shift while editing, so React keeps each row's inputs when rows are removed. */
   key: number;
   weekday: DayOfWeek | '';

@@ -49,7 +49,7 @@ public static class LoaderRun
         }
     }
 
-    // The checks of AC-156 fail with an ArgumentException naming the parameter.
+    // Parameter checks fail with an ArgumentException naming the parameter.
     private static GeneratedPlant GeneratePlant(LoaderSettings settings)
     {
         try

@@ -1,7 +1,7 @@
 namespace TireScheduler.Api.Modules.Progress;
 
 // The public read interface of Progress for Queries, which derives the lot and order statuses, the
-// late flag and the Running machine status from it (DEC-12, DEC-62).
+// late flag and the Running machine status from it.
 public interface ILotProgressReader
 {
     // The progress of the lots among lotIds, by lot id; a lot that has not started is missing.

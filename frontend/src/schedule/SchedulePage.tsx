@@ -16,7 +16,7 @@ const FIRST_DAY_PARAMETER = 'from';
 const ZOOM_PARAMETER = 'zoom';
 const DAY_ZOOM = 'day';
 
-/** The schedule of the live version: the timeline (F-SCH-2), the conflicted placements (F-SCH-4) and the lots that wait for placement (F-SCH-7), as in wireframes.md section 2. A Planner places and moves them (F-SCH-1). */
+/** The schedule of the live version: the timeline, the conflicted placements and the lots that wait for placement. A Planner places and moves them. */
 export function SchedulePage() {
   return (
     <section aria-labelledby="schedule-heading">
@@ -42,7 +42,7 @@ function ScheduleOfRange() {
   }
 
   const zoom: TimelineZoom = zoomParameter === DAY_ZOOM ? 'day' : 'two-weeks';
-  // Without a first day the timeline shows the range that holds today (A44).
+  // Without a first day the timeline shows the range that holds today.
   const firstDay = firstDayParameter ?? firstDayHolding(plantToday(timeZone, new Date(nowMs)), zoom);
   const showRange = (shownFirstDay: string, shownZoom: TimelineZoom) => {
     setSearchParams(shownZoom === 'day' ? { [FIRST_DAY_PARAMETER]: shownFirstDay, [ZOOM_PARAMETER]: DAY_ZOOM } : { [FIRST_DAY_PARAMETER]: shownFirstDay });

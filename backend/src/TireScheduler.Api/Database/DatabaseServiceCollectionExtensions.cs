@@ -21,7 +21,7 @@ public static class DatabaseServiceCollectionExtensions
         services.AddSingleton(serviceProvider =>
             NpgsqlDataSource.Create(serviceProvider.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString));
         // One connection per request, shared by every module context, so one transaction can
-        // span modules (DEC-33). The scope disposes it at the end of the request.
+        // span modules. The scope disposes it at the end of the request.
         services.AddScoped(serviceProvider => serviceProvider.GetRequiredService<NpgsqlDataSource>().CreateConnection());
         services.AddScoped<RequestTransaction>();
 
@@ -29,7 +29,7 @@ public static class DatabaseServiceCollectionExtensions
     }
 
     // Each module keeps its tables and its migration history in its own schema
-    // (ARCHITECTURE.md section "Persistence rules").
+    //.
     public static IServiceCollection AddModuleDbContext<TContext>(this IServiceCollection services, string schema)
         where TContext : DbContext
     {

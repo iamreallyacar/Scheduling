@@ -12,7 +12,7 @@ export function useResourceTypes() {
   return useQuery({ queryKey: queryKeys.resourceTypes, queryFn: listResourceTypes });
 }
 
-// The server filters and sorts (AC-30); the filter is only passed on.
+// The server filters and sorts; the filter is only passed on.
 export function useMachines(filter: MachineFilter) {
   return useQuery({
     queryKey: queryKeys.resources(filter),

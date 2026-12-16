@@ -2,7 +2,7 @@ namespace TireScheduler.Engine;
 
 // Rules R1 to R4, R6 and R8 of domain-model.md section 5 over one indexed schedule version.
 // Violations come in rule order, so the first is the one the API names in `rule` and `conflict`
-// (AC-110). Built once, it checks any number of requests, as the earliest-slot search does per
+//. Built once, it checks any number of requests, as the earliest-slot search does per
 // candidate; it holds no state between calls, so a check never counts an earlier request as placed.
 public sealed class PlacementContext
 {
@@ -21,7 +21,7 @@ public sealed class PlacementContext
     public DateTimeOffset? EndAfter(int resourceId, DateTimeOffset plannedStart, int durationMinutes) =>
         index.WorkingTimeOf(index.Resource(resourceId)).EndAfter(plannedStart, durationMinutes);
 
-    // Places or moves a lot. The lot's own current placement is ignored (AC-81); nothing is adjusted (R7).
+    // Places or moves a lot. The lot's own current placement is ignored; nothing is adjusted (R7).
     public PlacementCheck Validate(PlacementRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -51,16 +51,16 @@ public sealed class PlacementContext
         return violations;
     }
 
-    // Removing a placement breaks no other rule (AC-99); only a started lot stays where it is (A17).
+    // Removing a placement breaks no other rule; only a started lot stays where it is.
     internal IReadOnlyList<RuleViolation> ValidateRemoval(int lotId)
     {
         SnapshotLot lot = index.Lot(lotId);
         return lot.Progress == LotProgressState.NotStarted ? [] : [LotViolation(RuleCodes.Started, lot)];
     }
 
-    // After a shift or holiday change (DEC-44): only the ends that change. A completed lot keeps the
+    // After a shift or holiday change: only the ends that change. A completed lot keeps the
     // end it ran to, and a start outside working time has no new end, so it keeps its stored one
-    // and FindConflicts lists it under R6 (A42).
+    // and FindConflicts lists it under R6.
     internal IReadOnlyList<RecomputedEnd> RecomputeEnds()
     {
         List<RecomputedEnd> changedEnds = [];
@@ -82,8 +82,8 @@ public sealed class PlacementContext
         return changedEnds;
     }
 
-    // Placements that break a rule after a later fact (DEC-18), checked with their stored planned
-    // ends. A completed lot is left out: its placement is the record of where it ran (A36).
+    // Placements that break a rule after a later fact, checked with their stored planned
+    // ends. A completed lot is left out: its placement is the record of where it ran.
     internal IReadOnlyList<PlacementConflict> FindConflicts()
     {
         List<PlacementConflict> conflicts = [];
@@ -108,7 +108,7 @@ public sealed class PlacementContext
     }
 
     // R1 to R4 and R6 for the lot on the resource from start to end. Without an end (start outside
-    // working time) the rules that need the span are not checked (A35).
+    // working time) the rules that need the span are not checked.
     private List<RuleViolation> RuleViolations(
         SnapshotLot lot,
         SnapshotResource resource,
@@ -134,7 +134,7 @@ public sealed class PlacementContext
                 .OrderBy(other => other.PlannedStart)
                 .Select(other => new RuleViolation(RuleCodes.Overlap, new ConflictItem(ConflictKind.Placement, other.Id), EarliestAllowedStart: null)));
 
-            // A16: the whole span counts, including non-working time in which the lot pauses.
+            // The whole span counts, including non-working time in which the lot pauses.
             violations.AddRange(index.UnavailabilitiesOf(resource.Id)
                 .Where(unavailability => unavailability.Start < spanEnd && (unavailability.End is not { } unavailabilityEnd || start < unavailabilityEnd))
                 .OrderBy(unavailability => unavailability.Start)

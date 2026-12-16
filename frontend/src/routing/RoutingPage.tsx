@@ -7,7 +7,7 @@ import { RoutingEditor } from './RoutingEditor';
 import { useProduct, useRouting } from './routingQueries';
 import { RoutingTables } from './RoutingTables';
 
-// F-MD-3: the routing of one product. Everyone reads; an Admin edits.
+// The routing of one product. Everyone reads; an Admin edits.
 export function RoutingPage() {
   const productId = Number(useParams()['productId']);
   return Number.isInteger(productId) ? <ProductRouting productId={productId} /> : <NotFoundPage />;

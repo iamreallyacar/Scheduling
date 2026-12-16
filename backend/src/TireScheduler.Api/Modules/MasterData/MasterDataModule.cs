@@ -7,7 +7,7 @@ using TireScheduler.Api.Modules.MasterData.Routings;
 
 namespace TireScheduler.Api.Modules.MasterData;
 
-// Registration point for the MasterData module (ARCHITECTURE.md section "Structure").
+// Registration point for the MasterData module.
 public static class MasterDataModule
 {
     public static IServiceCollection AddMasterDataModule(this IServiceCollection services)

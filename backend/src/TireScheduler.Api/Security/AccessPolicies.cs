@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 
 namespace TireScheduler.Api.Security;
 
-// The three access levels of ARCHITECTURE.md section "Access rules". Every endpoint names one of them.
+// The three access levels. Every endpoint names one of them.
 public static class AccessPolicies
 {
     // Read everything: Viewer, Planner, Admin.
@@ -20,7 +20,7 @@ public static class AccessPolicies
             .AddPolicy(Read, policy => policy.RequireRole(RoleNames(UserRole.Viewer, UserRole.Planner, UserRole.Admin)))
             .AddPolicy(Plan, policy => policy.RequireRole(RoleNames(UserRole.Planner, UserRole.Admin)))
             .AddPolicy(Administer, policy => policy.RequireRole(RoleNames(UserRole.Admin)))
-            // An endpoint that forgot its policy still needs a session; AC-14 keeps that from happening.
+            // An endpoint that forgot its policy still needs a session.
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
         return services;
     }

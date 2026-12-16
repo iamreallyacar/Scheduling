@@ -2,8 +2,8 @@ using TireScheduler.Api.Modules.MasterData;
 
 namespace TireScheduler.Api.Queries.Machines;
 
-// A machine as read, with its derived status (DEC-39). The writes answer with MasterData's
-// ResourceResponse, which has no status (AC-28).
+// A machine as read, with its derived status. The writes answer with MasterData's
+// ResourceResponse, which has no status.
 public sealed record ResourceViewResponse
 {
     public required int Id { get; init; }

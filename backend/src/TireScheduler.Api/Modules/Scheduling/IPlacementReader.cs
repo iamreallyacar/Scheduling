@@ -1,7 +1,7 @@
 namespace TireScheduler.Api.Modules.Scheduling;
 
 // The public read interface of Scheduling for Queries, which derives the statuses, the late flag
-// and the order views from it (DEC-12). `live` names the live version (DEC-17); a version that
+// and the order views from it. `live` names the live version; a version that
 // does not exist is answered 404.
 public interface IPlacementReader
 {

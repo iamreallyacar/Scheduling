@@ -2,7 +2,7 @@ using TireScheduler.Api.Security;
 
 namespace TireScheduler.Api.Queries.Orders;
 
-// The order reads; the writes are mapped by the Orders module (DEC-29).
+// The order reads; the writes are mapped by the Orders module.
 internal static class OrderViewEndpoints
 {
     public static void Map(RouteGroupBuilder api)

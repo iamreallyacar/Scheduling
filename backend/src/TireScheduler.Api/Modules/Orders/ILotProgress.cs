@@ -1,7 +1,7 @@
 namespace TireScheduler.Api.Modules.Orders;
 
-// Port (DEC-16), implemented by Progress: whether lots have started, which decides if an order
-// may still change (AC-49), be cancelled (AC-51) or be deleted (A13).
+// Port, implemented by Progress: whether lots have started, which decides if an order
+// may still change, be cancelled or be deleted.
 public interface ILotProgress
 {
     // In Progress or Completed.

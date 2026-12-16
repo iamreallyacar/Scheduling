@@ -2,7 +2,7 @@ using TireScheduler.Api.Modules.MasterData.Calendars;
 
 namespace TireScheduler.Api.Modules.MasterData.Machines;
 
-// No status field: the displayed status is derived (DEC-9, DEC-12).
+// No status field: the displayed status is derived.
 internal sealed class Resource
 {
     public const int NameMaxLength = 100;

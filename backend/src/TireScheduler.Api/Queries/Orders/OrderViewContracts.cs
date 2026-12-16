@@ -4,7 +4,7 @@ using TireScheduler.Api.Modules.Orders;
 namespace TireScheduler.Api.Queries.Orders;
 
 // An order as the Orders module reads it, with its derived status, late flag, progress and lot
-// status for the live version (DEC-29). Named required properties, as in OrderContracts.cs.
+// status for the live version. Named required properties, as in OrderContracts.cs.
 public sealed record OrderResponse
 {
     public required int Id { get; init; }
@@ -64,13 +64,13 @@ public sealed record OrderResponse
     };
 }
 
-// What the order's state allows, whatever the role (DEC-70); the server still rejects the rest (R7).
+// What the order's state allows, whatever the role; the server still rejects the rest (R7).
 public sealed record OrderActionsResponse
 {
     public required bool CanScheduleAsap { get; init; }
 }
 
-// What a lot's state allows, whatever the role (DEC-70): place or move it, and record its progress.
+// What a lot's state allows, whatever the role: place or move it, and record its progress.
 public sealed record LotActionsResponse
 {
     public required bool CanChangePlacement { get; init; }
@@ -84,7 +84,7 @@ public sealed record OrderProgressResponse
 
     public required int TotalQuantity { get; init; }
 
-    // Whole percent, rounded down (DEC-64).
+    // Whole percent, rounded down.
     public required int PercentComplete { get; init; }
 }
 
@@ -121,10 +121,10 @@ public sealed record LotResponse
 
     public required LotActionsResponse Actions { get; init; }
 
-    // In the live version; null while the lot is not placed (AC-71).
+    // In the live version; null while the lot is not placed.
     public required LotPlacementView? Placement { get; init; }
 
-    // Null before the lot has started, and the end until it has completed (AC-72).
+    // Null before the lot has started, and the end until it has completed.
     public required DateTimeOffset? ActualStart { get; init; }
 
     public required DateTimeOffset? ActualEnd { get; init; }

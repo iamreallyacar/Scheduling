@@ -24,7 +24,7 @@ const ALL_TYPES = '';
 
 const ZOOM_LABELS: Readonly<Record<TimelineZoom, string>> = { day: 'Day', 'two-weeks': 'Two weeks' };
 
-/** The range, zoom and filters of the timeline (AC-188, AC-189, wireframes.md section 2). */
+/** The range, zoom and filters of the timeline. */
 export function TimelineToolbar(props: TimelineToolbarProps) {
   const { firstDay, lastDay, zoom, resourceTypes, resourceTypeId, conflictCount, onlyConflicted } = props;
   const timeZone = usePlantTimeZone();

@@ -1,6 +1,6 @@
 namespace TireScheduler.Api.Modules.Orders;
 
-// Only sorts and filters in v1 (A12).
+// Only sorts and filters in v1.
 public enum OrderPriority
 {
     Low,

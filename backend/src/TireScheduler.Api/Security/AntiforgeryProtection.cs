@@ -5,7 +5,7 @@ using TireScheduler.Api.Errors;
 namespace TireScheduler.Api.Security;
 
 // The session is a cookie, which a browser also sends with requests made by other sites. Every
-// state-changing request must therefore carry a token that only our own pages can read (DEC-21).
+// state-changing request must therefore carry a token that only our own pages can read.
 public static class AntiforgeryProtection
 {
     public const string HeaderName = "X-XSRF-TOKEN";
@@ -23,7 +23,7 @@ public static class AntiforgeryProtection
         return services;
     }
 
-    // Place after UseAuthorization, so a request without a session is answered 401 first (AC-6).
+    // Place after UseAuthorization, so a request without a session is answered 401 first.
     public static IApplicationBuilder UseAntiforgeryValidation(this IApplicationBuilder app) =>
         app.Use(async (HttpContext context, RequestDelegate next) =>
         {

@@ -7,9 +7,9 @@ using TireScheduler.Engine;
 
 namespace TireScheduler.Api.Modules.Scheduling;
 
-// F-SCH-1: place, move and remove a lot in one version. R3 and R4 span modules, so a placement
+// Place, move and remove a lot in one version. R3 and R4 span modules, so a placement
 // locks the resource row and then the order row, builds the snapshot, validates and writes in
-// one transaction (ARCHITECTURE.md section "Persistence rules"). Every command that takes both
+// one transaction. Every command that takes both
 // locks takes them in that order, so two of them never wait on each other. It is the only writer
 // of placements, also for a committed whole-order proposal.
 internal sealed class PlacementRegister(
@@ -63,8 +63,8 @@ internal sealed class PlacementRegister(
         return LotPlacementResponse.From(placement);
     }
 
-    // F-SCH-16: saves a whole-order proposal only while it is what the engine proposes from the same
-    // start (DEC-60). The search may use any resource of the order's lot types, so all of them are
+    // Saves a whole-order proposal only while it is what the engine proposes from the same
+    // start. The search may use any resource of the order's lot types, so all of them are
     // locked, in ascending id order as WorkingTimeChange does, and then the order, as a placement does.
     public async Task<IReadOnlyList<LotPlacementResponse>> CommitProposalAsync(string versionPath, int orderId, OrderProposalCommitRequest request, CancellationToken cancellationToken)
     {
@@ -125,7 +125,7 @@ internal sealed class PlacementRegister(
         return [.. saved.Select(LotPlacementResponse.From)];
     }
 
-    // What the body itself gets wrong is a field error (AC-136, AC-200); what the schedule changed is stale.
+    // What the body itself gets wrong is a field error; what the schedule changed is stale.
     private static void ThrowOnUnfitPlacements((int LotId, int ResourceId, DateTimeOffset PlannedStart)[] sent, OrderSchedulingFacts order)
     {
         Dictionary<string, IReadOnlyList<string>> fieldErrors = [];
@@ -155,7 +155,7 @@ internal sealed class PlacementRegister(
 
     private static ApiProblemException OrderNotFound() => ApiProblemException.NotFound("This order");
 
-    // Removing breaks no rule except R8 (AC-99), so only the order is locked.
+    // Removing breaks no rule except R8, so only the order is locked.
     public async Task RemoveAsync(string versionPath, int lotId, CancellationToken cancellationToken)
     {
         int versionId = await versions.ResolveAsync(versionPath, cancellationToken);

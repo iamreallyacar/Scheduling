@@ -5,17 +5,17 @@ using TireScheduler.Api.Modules.MasterData;
 
 namespace TireScheduler.Api.Modules.Scheduling;
 
-// F-MNT-1: record, change and delete the unavailabilities of a resource. Recording one locks the
-// resource row, so the resource cannot be deleted at the same moment (DEC-33, AC-20); changing or
+// Record, change and delete the unavailabilities of a resource. Recording one locks the
+// resource row, so the resource cannot be deleted at the same moment; changing or
 // deleting one locks its own row. A new or changed unavailability is always saved, also over
-// placed lots (DEC-18).
+// placed lots.
 internal sealed class UnavailabilityRegister(
     SchedulingDbContext context,
     IMasterDataReader masterData,
     IMasterDataLocks masterDataLocks,
     RequestTransaction requestTransaction)
 {
-    // Latest start first (AC-168).
+    // Latest start first.
     public async Task<IReadOnlyList<UnavailabilityResponse>> ListAsync(int resourceId, CancellationToken cancellationToken)
     {
         if (!await masterData.ResourceExistsAsync(resourceId, cancellationToken))
@@ -48,7 +48,7 @@ internal sealed class UnavailabilityRegister(
         return UnavailabilityResponses.ToResponse(unavailability);
     }
 
-    // No resource lock: the resource keeps this unavailability, so it cannot be deleted meanwhile (AC-20).
+    // No resource lock: the resource keeps this unavailability, so it cannot be deleted meanwhile.
     public async Task<UnavailabilityResponse> UpdateAsync(int resourceId, int unavailabilityId, UnavailabilityRequest request, CancellationToken cancellationToken)
     {
         CheckedValues values = Check(request);
@@ -70,7 +70,7 @@ internal sealed class UnavailabilityRegister(
     }
 
     // Locked before it is read, so a write that meets a delete of the same row at the same moment
-    // waits for it and then finds nothing, answering 404 (AC-169, AC-170) instead of failing at its
+    // waits for it and then finds nothing, answering 404 instead of failing at its
     // own update or delete. An unavailability is found only under the resource it belongs to.
     private async Task<Unavailability> LockAsync(int resourceId, int unavailabilityId, CancellationToken cancellationToken) =>
         await context.LockRowAsync<Unavailability>(unavailabilityId, cancellationToken)
@@ -81,7 +81,7 @@ internal sealed class UnavailabilityRegister(
 
     private static ApiProblemException UnavailabilityNotFound() => ApiProblemException.NotFound("This unavailability");
 
-    // AC-167: the checks that span fields or that the data annotations cannot express.
+    // Checks that span fields or that the data annotations cannot express.
     private static CheckedValues Check(UnavailabilityRequest request)
     {
         UnavailabilityKind kind = request.Kind.Validated();

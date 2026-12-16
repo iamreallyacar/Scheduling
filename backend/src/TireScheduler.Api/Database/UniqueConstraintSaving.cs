@@ -8,7 +8,7 @@ public static class UniqueConstraintSaving
 {
     // Saves and lets the database decide uniqueness, so two requests at the same moment cannot
     // both save the same value. A broken unique index becomes 409 conflict.duplicate naming the
-    // field (AC-24). `fieldByIndexName` maps each unique index of the saved tables to its field.
+    // field. `fieldByIndexName` maps each unique index of the saved tables to its field.
     public static async Task SaveChangesRejectingDuplicatesAsync(
         this DbContext context,
         IReadOnlyDictionary<string, string> fieldByIndexName,

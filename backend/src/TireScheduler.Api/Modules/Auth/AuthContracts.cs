@@ -13,7 +13,7 @@ public sealed record SignInRequest
 }
 
 // CanPlan and CanAdminister tell the UI which actions to show, so it does not repeat the
-// role rules. Only the API check counts (ARCHITECTURE.md section "Access rules").
+// role rules. Only the API check counts.
 public sealed record CurrentUserResponse
 {
     public required string Name { get; init; }

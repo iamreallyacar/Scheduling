@@ -1,18 +1,18 @@
 import { clientFieldProblem, type ApiProblem } from '../api/problem';
 import { isPlantLocalText, plantLocalToUtc, utcToPlantLocal } from '../calendar/plantClock';
 
-export const UNREADABLE_TIME_MESSAGE = 'Enter a date and time the page can read, with a four-digit year.';
+const UNREADABLE_TIME_MESSAGE = 'Enter a date and time the page can read, with a four-digit year.';
 
-export type PlantTimeReading<Field extends string> =
+type PlantTimeReading<Field extends string> =
   | { problem: ApiProblem }
   | { problem: null; utc: Record<Field, string | null> };
 
 /**
  * Converts typed plant-local times, keyed by their field names, to UTC at the moment of a submit
- * or button press (AC-228). An empty text is null, so the server reports it as missing; a text
+ * or button press. An empty text is null, so the server reports it as missing; a text
  * the page cannot read gives a problem for its field and no times. A field still showing the text
  * of its stored UTC time keeps that time, because the text of a repeated autumn hour does not say
- * which of its two instants it was (AC-230).
+ * which of its two instants it was.
  */
 export function readPlantTimes<Field extends string>(
   texts: Record<Field, string>,

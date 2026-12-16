@@ -5,8 +5,8 @@ using TireScheduler.Engine;
 
 namespace TireScheduler.Api.Modules.Scheduling;
 
-// Answers the MasterData write port (DEC-44): the planned ends of every version follow the
-// working time that the open transaction has just changed (AC-182).
+// Answers the MasterData write port: the planned ends of every version follow the
+// working time that the open transaction has just changed.
 internal sealed class PlannedEndRecompute(
     SchedulingDbContext context,
     ScheduleSnapshotLoader snapshots,
@@ -22,7 +22,7 @@ internal sealed class PlannedEndRecompute(
             {
                 // Removing a placement locks only the order, so one read in the snapshot can be gone
                 // by its update; a removed placement has no end to keep. A cancel waits for the
-                // resource locks this change holds (DEC-67).
+                // resource locks this change holds.
                 // A tracked update would fail on the missing row, so this one updates whatever is left.
                 await context.Placements
                     .Where(placement => placement.Id == changedEnd.PlacementId)

@@ -1,6 +1,6 @@
 import type { ApiProblem } from '../api/problem';
 
-// The `detail` of a rejected request, shown where the user acted (AC-26).
+// The `detail` of a rejected request, shown where the user acted.
 export function ProblemSummary({ problem }: { problem: ApiProblem | null }) {
   if (problem === null) {
     return null;

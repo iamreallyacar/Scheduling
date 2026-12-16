@@ -3,7 +3,7 @@ import type { RoutingRequest, RoutingResponse } from '../api/generated';
 // The routing as it is being edited. Fields hold the text the Admin typed; nothing is checked
 // here, the server decides what is valid. A stage has no number of its own: its sequence
 // number is its place in the list, so the numbers always run 1, 2, 3.
-export interface StageDraft {
+interface StageDraft {
   /** Identifies the stage while editing, so a dependency keeps pointing to it when stages move up. */
   key: number;
   resourceTypeId: string;
@@ -12,7 +12,7 @@ export interface StageDraft {
   unitsPerCycle: string;
 }
 
-export interface DependencyDraft {
+interface DependencyDraft {
   key: number;
   /** Key of a stage, or null while none is chosen. */
   predecessorStageKey: number | null;
@@ -45,7 +45,7 @@ export function draftFromRouting(routing: RoutingResponse): RoutingDraft {
   return { stages, dependencies, nextKey: firstDependencyKey + dependencies.length };
 }
 
-/** Adds a stage at the end, depending on the stage before it with lag 0 (AC-38). */
+/** Adds a stage at the end, depending on the stage before it with lag 0. */
 export function addStage(draft: RoutingDraft): RoutingDraft {
   const newStage: StageDraft = { key: draft.nextKey, resourceTypeId: '', setupMinutes: '', cycleMinutes: '', unitsPerCycle: '' };
   const previousStage = draft.stages.at(-1);
@@ -56,7 +56,7 @@ export function addStage(draft: RoutingDraft): RoutingDraft {
   return { stages: [...draft.stages, newStage], dependencies: [...draft.dependencies, chainLink], nextKey: draft.nextKey + 2 };
 }
 
-/** Removes a stage and the dependencies that name it (AC-143). */
+/** Removes a stage and the dependencies that name it. */
 export function removeStage(draft: RoutingDraft, stageKey: number): RoutingDraft {
   return {
     ...draft,
@@ -82,7 +82,7 @@ export function changeDependency(draft: RoutingDraft, dependencyKey: number, cha
   return { ...draft, dependencies: draft.dependencies.map((dependency) => (dependency.key === dependencyKey ? { ...dependency, ...change } : dependency)) };
 }
 
-export function sequenceNoOf(draft: RoutingDraft, stageKey: number | null): number | null {
+function sequenceNoOf(draft: RoutingDraft, stageKey: number | null): number | null {
   const position = draft.stages.findIndex((stage) => stage.key === stageKey);
   return position === -1 ? null : position + 1;
 }

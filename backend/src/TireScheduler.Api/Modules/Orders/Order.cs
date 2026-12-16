@@ -1,7 +1,7 @@
 namespace TireScheduler.Api.Modules.Orders;
 
 // A customer request for a quantity of a product by a due date (domain-model.md section 2).
-// Status is derived in Queries, never stored (DEC-12).
+// Status is derived in Queries, never stored.
 internal sealed class Order
 {
     public const int OrderNoMaxLength = 50;
@@ -18,7 +18,7 @@ internal sealed class Order
 
     public int Quantity { get; set; }
 
-    // Plant-local; due at the end of that day (DEC-22).
+    // Plant-local; due at the end of that day.
     public DateOnly DueDate { get; set; }
 
     public OrderPriority Priority { get; set; }
@@ -27,7 +27,7 @@ internal sealed class Order
 
     public DateTimeOffset? CancelledAt { get; set; }
 
-    // Soft delete for orders entered by mistake (A13); hidden by a global query filter.
+    // Soft delete for orders entered by mistake; hidden by a global query filter.
     public bool IsDeleted { get; set; }
 
     public List<Operation> Operations { get; } = [];

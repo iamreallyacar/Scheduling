@@ -1,6 +1,6 @@
 namespace TireScheduler.Engine;
 
-// The working time of a calendar over a range, for views that show it (DEC-45). The periods are
+// The working time of a calendar over a range, for views that show it. The periods are
 // the ones R6 reads (engine README, "Working time").
 public static class WorkingPeriods
 {

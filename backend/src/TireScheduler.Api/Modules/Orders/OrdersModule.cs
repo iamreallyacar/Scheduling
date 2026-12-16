@@ -3,7 +3,7 @@ using TireScheduler.Api.Modules.MasterData;
 
 namespace TireScheduler.Api.Modules.Orders;
 
-// Registration point for the Orders module (ARCHITECTURE.md section "Structure").
+// Registration point for the Orders module.
 public static class OrdersModule
 {
     public static IServiceCollection AddOrdersModule(this IServiceCollection services)

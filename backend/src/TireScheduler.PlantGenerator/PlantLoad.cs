@@ -4,7 +4,7 @@ namespace TireScheduler.PlantGenerator;
 
 public sealed record MachineTypeLoad(string MachineTypeName, long DemandMinutes, long CapacityMinutes);
 
-// How much of each machine type's working time the orders need (A34).
+// How much of each machine type's working time the orders need.
 public static class PlantLoad
 {
     public static IReadOnlyList<MachineTypeLoad> Measure(GeneratedPlant plant, string timeZoneId)

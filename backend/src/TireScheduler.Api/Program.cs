@@ -13,7 +13,7 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSchedulerErrorHandling();
 builder.Services.AddOpenApi();
-// Server code reads "now" only through TimeProvider, so tests can fix the clock (ARCHITECTURE.md section "Time rules").
+// Server code reads "now" only through TimeProvider, so tests can fix the clock.
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSchedulerDatabase();
 builder.Services.AddSchedulerHealthChecks();
@@ -54,7 +54,7 @@ api.MapProgressEndpoints();
 api.MapQueriesEndpoints();
 
 // Client-side routes answer with the app shell; an unknown /api route stays 404 and never gets
-// the shell (DEC-71). Only reads are mapped, so a write to an unknown path stays 404 instead of
+// the shell. Only reads are mapped, so a write to an unknown path stays 404 instead of
 // reaching the anti-forgery check, and the endpoint is anonymous, like the files it answers with.
 app.MapGet("/{*path}", ServeAppShellAsync)
     .WithMetadata(new ExcludeFromDescriptionAttribute())

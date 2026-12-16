@@ -15,7 +15,7 @@ internal sealed class WorkingTime
         shiftsByWeekday = calendar.Shifts.ToLookup(shift => shift.Weekday);
     }
 
-    // Periods are half-open, so the end of the last shift of a day is not working time (AC-102).
+    // Periods are half-open, so the end of the last shift of a day is not working time.
     public bool Contains(DateTimeOffset instant)
     {
         DateOnly localDate = PlantTime.LocalDate(instant, zone);
@@ -27,7 +27,7 @@ internal sealed class WorkingTime
     }
 
     // Null when the start is outside working time. Ends as soon as the duration is used up, so an
-    // end on a shift end stays there (AC-103).
+    // end on a shift end stays there.
     public DateTimeOffset? EndAfter(DateTimeOffset start, int durationMinutes)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(durationMinutes);
@@ -61,7 +61,7 @@ internal sealed class WorkingTime
         }
     }
 
-    // Ordered, merged where periods touch or overlap, and cut at the range (DEC-45).
+    // Ordered, merged where periods touch or overlap, and cut at the range.
     public IReadOnlyList<WorkingPeriod> PeriodsBetween(DateTimeOffset rangeStart, DateTimeOffset rangeEnd)
     {
         // Periods of the neighbouring days can reach across local midnight when it occurs twice.

@@ -8,7 +8,7 @@ public sealed record ResourceTypeRequest
     [StringLength(ResourceType.NameMaxLength)]
     public string Name { get; init; } = string.Empty;
 
-    // Optional; a string and not ResourceKind, so an unknown kind is a field error (AC-27)
+    // Optional; a string and not ResourceKind, so an unknown kind is a field error
     // and not an unreadable request.
     public string? Kind { get; init; }
 }

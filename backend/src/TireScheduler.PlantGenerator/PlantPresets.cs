@@ -1,13 +1,12 @@
 namespace TireScheduler.PlantGenerator;
 
-// The named parameter sets of TASKS.md section "M2-7 synthetic plant generator". Their values
-// follow the business assumptions of A30; an answer to BQ2 to BQ4 changes only these values.
+// The named synthetic plant parameter sets. Their values follow the plant assumptions.
 public static class PlantPresets
 {
     private static readonly DayOfWeek[] MondayToFriday =
         [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday];
 
-    // The plant default calendar of A3.
+    // The plant default calendar.
     private static readonly ShiftParameters[] ThreeEightHourShifts =
         [new(0, 480), new(480, 960), new(960, 1440)];
 
@@ -16,7 +15,7 @@ public static class PlantPresets
     private static readonly MachineTypeParameters Curing = new("Curing press", "Press", 1);
     private static readonly MachineTypeParameters Inspection = new("Inspection station", "Inspection", 1);
 
-    // Green tire rest before curing and cooling before inspection (A30).
+    // Green tire rest before curing and cooling before inspection.
     private static readonly ValueRange BuildingToCuringLag = new(60, 240);
     private static readonly ValueRange CuringToInspectionLag = new(0, 30);
 
@@ -82,7 +81,7 @@ public static class PlantPresets
         OpenEndedBreakdownShare = 0,
     };
 
-    // 25 machines over 2 weeks with more work than they can do (F-NFR-5, A34): every machine
+    // 25 machines over 2 weeks with more work than they can do: every machine
     // type needs about 115 % of its working time.
     public static PlantParameters Stress { get; } = new()
     {

@@ -19,16 +19,16 @@ import { ViolationList, type ConflictLinkRenderer } from './ViolationList';
 interface PlacementFormProps {
   target: PlacementTarget;
   onClose: () => void;
-  /** Given where a view can show the conflicting items of a rejection (AC-191). */
+  /** Given where a view can show the conflicting items of a rejection. */
   renderConflictLink?: ConflictLinkRenderer;
 }
 
-// F-SCH-1 and F-SCH-11 (wireframes.md section 3). The server checks every rule and computes the
+// The server checks every rule and computes the
 // planned end, so the form shows "Calculated when saved" (WQ1) and lists the rules a rejected save
 // broke (R7). A suggested slot only fills the Placement part; the planner still saves it.
 export function PlacementForm({ target, onClose, renderConflictLink }: PlacementFormProps) {
   const timeZone = usePlantTimeZone();
-  // The server filters the machines (AC-30); R1 is still checked when saving.
+  // The server filters the machines; R1 is still checked when saving.
   const machines = useMachines({ resourceTypeId: target.resourceType.id, isActive: true });
   const [resourceId, setResourceId] = useState(target.placement === null ? NOTHING_CHOSEN : String(target.placement.resourceId));
   const [start, setStart] = useState(target.placement === null ? '' : utcToPlantLocal(target.placement.plannedStart, timeZone));

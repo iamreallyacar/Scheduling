@@ -19,7 +19,7 @@ import { useOrder } from './orderQueries';
 import { OrderStatusText } from './OrderStatusText';
 import { OrderTables } from './OrderTables';
 
-// F-ORD-1 to F-ORD-3, F-ORD-5 and F-PRG-1: one order with its status, progress, operations and
+// One order with its status, progress, operations and
 // lots. Everyone reads; a Planner changes it and records the progress of its lots.
 export function OrderPage() {
   const orderId = Number(useParams()['orderId']);
@@ -46,7 +46,7 @@ function LoadedOrder({ order }: { order: OrderResponse }) {
   const [isReviewingProposal, setIsReviewingProposal] = useState(false);
   const navigate = useNavigate();
 
-  // A write answers without the order; the query client reads it again (DEC-29, DEC-36).
+  // A write answers without the order; the query client reads it again.
   const cancelMutation = useMutation({ mutationFn: () => cancelOrder(order.id) });
   const deleteMutation = useMutation({
     mutationFn: () => deleteOrder(order.id),

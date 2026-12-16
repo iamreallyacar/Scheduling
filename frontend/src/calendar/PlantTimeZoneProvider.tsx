@@ -3,13 +3,13 @@ import { QueryResult } from '../forms/QueryResult';
 import { useCalendars } from './calendarQueries';
 import { PlantTimeZoneContext } from './plantTimeZone';
 
-/** Shows its children once the calendars are loaded, with the plant time zone for usePlantTimeZone (AC-41, DEC-40). */
+/** Shows its children once the calendars are loaded, with the plant time zone for usePlantTimeZone. */
 export function PlantTimeZoneProvider({ children }: { children: ReactNode }) {
   const calendars = useCalendars();
   return (
     <QueryResult query={calendars}>
       {(loadedCalendars) => {
-        // Every calendar is in the plant time zone (AC-41), so any calendar names it.
+        // Every calendar is in the plant time zone, so any calendar names it.
         const timeZone = loadedCalendars[0]?.timeZone;
         if (timeZone === undefined) {
           throw new Error('The API returned no calendar, so the plant time zone is unknown.');

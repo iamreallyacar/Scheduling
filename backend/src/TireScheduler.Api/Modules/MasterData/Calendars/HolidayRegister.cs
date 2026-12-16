@@ -4,8 +4,8 @@ using TireScheduler.Api.Errors;
 
 namespace TireScheduler.Api.Modules.MasterData.Calendars;
 
-// F-MD-5: the plant holiday list, shared by every calendar. A change recomputes the planned ends
-// in its transaction (DEC-44).
+// The plant holiday list, shared by every calendar. A change recomputes the planned ends
+// in its transaction.
 internal sealed class HolidayRegister(MasterDataDbContext context, RequestTransaction requestTransaction, WorkingTimeChange workingTimeChange)
 {
     private static readonly Dictionary<string, string> FieldByUniqueIndex = new() { [MasterDataDbContext.HolidayDateIndex] = "date" };

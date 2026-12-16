@@ -4,7 +4,7 @@ namespace TireScheduler.Api.Modules.Scheduling;
 
 public sealed record UnavailabilityRequest
 {
-    // An unknown kind is an unreadable value (AC-167).
+    // An unknown kind is an unreadable value.
     [Required]
     public UnavailabilityKind? Kind { get; init; }
 
@@ -18,7 +18,7 @@ public sealed record UnavailabilityRequest
     public string? Reason { get; init; }
 }
 
-// Times in UTC (API.md section "Conventions").
+// Times in UTC.
 public sealed record UnavailabilityResponse
 {
     public required int Id { get; init; }

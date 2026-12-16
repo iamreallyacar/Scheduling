@@ -6,7 +6,7 @@ using TireScheduler.Engine;
 
 namespace TireScheduler.Api.Modules.Scheduling;
 
-// F-SCH-16: the as-soon-as-possible proposal of a whole order (DEC-60). It writes nothing, so it
+// The as-soon-as-possible proposal of a whole order. It writes nothing, so it
 // takes no locks; the commit makes the proposal again under its locks (PlacementRegister).
 internal sealed class OrderProposalSearch(
     ScheduleVersions versions,
@@ -43,7 +43,7 @@ internal sealed class OrderProposalSearch(
             Lots = lots,
             // Every order has a lot, because an order needs a product with a routing stage.
             FinishesAt = lots.Max(lot => lot.PlannedEnd),
-            // The engine's late flag rule, which Queries uses for stored placements (DEC-30).
+            // The engine's late flag rule, which Queries uses for stored placements.
             WouldBeLate = OrderLateness.IsLate(new LatenessFacts(
                 details.Order.DueDate,
                 snapshot.PlantTimeZoneId,
@@ -55,7 +55,7 @@ internal sealed class OrderProposalSearch(
     }
 
     // Also the commit's check: the engine is deterministic, so the same snapshot and start give the
-    // same proposal (DEC-60). Every lot of the order is passed; the placed ones stay (AC-130).
+    // same proposal. Every lot of the order is passed; the placed ones stay.
     public OrderProposal Propose(ScheduleSnapshot snapshot, OrderSchedulingFacts order, DateTimeOffset notBefore) =>
         ScheduleOrderAsap.Propose(snapshot, new OrderProposalRequest(
             [.. order.Lots.Select(lot => lot.Id)],
@@ -92,7 +92,7 @@ internal sealed class OrderProposalSearch(
         ];
     }
 
-    // Also the commit's answer when its body is no longer what the engine proposes (AC-135).
+    // Also the commit's answer when its body is no longer what the engine proposes.
     public static ApiProblemException Stale() => ApiProblemException.Rejected(
         StatusCodes.Status409Conflict,
         ProblemCodes.ProposalStale,

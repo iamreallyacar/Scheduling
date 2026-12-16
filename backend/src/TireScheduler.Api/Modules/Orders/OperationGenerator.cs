@@ -11,7 +11,7 @@ internal sealed record GeneratedOperations
     public required IReadOnlyList<OperationDependency> Dependencies { get; init; }
 }
 
-// F-ORD-3: one operation per routing stage with the stage values copied (A1), the dependencies
+// One operation per routing stage with the stage values copied, the dependencies
 // copied with their lags, and one lot per operation with the whole quantity (A6).
 internal static class OperationGenerator
 {
@@ -52,7 +52,7 @@ internal static class OperationGenerator
         return new GeneratedOperations { Operations = operationBySequenceNo.Values.ToArray(), Dependencies = dependencies };
     }
 
-    // AC-145: a lot lasts at most Lot.MaxDurationMinutes, which also fits the 32-bit column.
+    // A lot lasts at most Lot.MaxDurationMinutes, which also fits the 32-bit column.
     private static int StoredDurationMinutes(RoutingStageValues stage, int quantity)
     {
         long minutes = LotDuration.Minutes(stage.SetupMinutes, stage.CycleMinutes, stage.UnitsPerCycle, quantity);

@@ -6,7 +6,7 @@ using TireScheduler.Api.Modules.MasterData.Products;
 
 namespace TireScheduler.Api.Modules.MasterData.Routings;
 
-// F-MD-3: the routing of a product, read and replaced as a whole.
+// The routing of a product, read and replaced as a whole.
 internal sealed class RoutingRegister(MasterDataDbContext context, RequestTransaction requestTransaction)
 {
     private const int DefaultSetupMinutes = 0;
@@ -102,7 +102,7 @@ internal sealed class RoutingRegister(MasterDataDbContext context, RequestTransa
     }
 
     // Each type is held until the transaction ends, so it cannot be deleted before the stages are
-    // saved (DEC-66). Taken in ascending id order, so two saves with common types never wait on
+    // saved. Taken in ascending id order, so two saves with common types never wait on
     // each other. A type with no row to lock is reported as one that does not exist.
     private async Task LockTypesRejectingInvalidStagesAsync(IReadOnlyList<RoutingStageRequest> stages, CancellationToken cancellationToken)
     {

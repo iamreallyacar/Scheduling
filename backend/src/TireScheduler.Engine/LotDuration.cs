@@ -1,6 +1,6 @@
 namespace TireScheduler.Engine;
 
-// The working time a lot needs (domain-model.md section 4, DEC-8). Each lot pays its own setup,
+// The working time a lot needs. Each lot pays its own setup,
 // and a cycle that is only partly filled still takes a whole cycle.
 public static class LotDuration
 {

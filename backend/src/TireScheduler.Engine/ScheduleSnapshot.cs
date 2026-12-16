@@ -2,7 +2,7 @@ namespace TireScheduler.Engine;
 
 // Everything the rules need for one schedule version (engine README, section "Inputs"). The
 // caller loads it; the engine reads no database and no clock. Times are UTC instants, except the
-// shifts and holidays, which are plant-local and converted here (ARCHITECTURE.md section "Time rules").
+// shifts and holidays, which are plant-local and converted here.
 public sealed record ScheduleSnapshot(
     string PlantTimeZoneId,
     IReadOnlyList<SnapshotCalendar> Calendars,
@@ -15,17 +15,17 @@ public sealed record ScheduleSnapshot(
 
 public sealed record SnapshotCalendar(int Id, IReadOnlyList<SnapshotShift> Shifts);
 
-// Minutes from plant-local midnight; a shift never crosses midnight, so the end is at most 1440 (A18).
+// Minutes from plant-local midnight; a shift never crosses midnight, so the end is at most 1440.
 public sealed record SnapshotShift(DayOfWeek Weekday, int StartMinuteOfDay, int EndMinuteOfDay);
 
-// The name breaks ties between equally good slots on different resources (AC-118).
+// The name breaks ties between equally good slots on different resources.
 public sealed record SnapshotResource(int Id, string Name, int ResourceTypeId, int CalendarId, bool IsActive);
 
 // No end means the resource is blocked from the start onward (R3).
 public sealed record SnapshotUnavailability(int Id, int ResourceId, DateTimeOffset Start, DateTimeOffset? End);
 
 // The sequence number is the lot's stage in its order's routing; it breaks ties between stages
-// that may be proposed in either order (AC-129).
+// that may be proposed in either order.
 public sealed record SnapshotLot(
     int Id,
     int OperationId,
@@ -42,7 +42,7 @@ public enum LotProgressState
     Completed,
 }
 
-// Links operations, so every lot of the successor waits for every lot of the predecessor (A11).
+// Links operations, so every lot of the successor waits for every lot of the predecessor.
 public sealed record StageDependency(int PredecessorOperationId, int SuccessorOperationId, int MinLagMinutes);
 
 // The stored planned end, which is recomputed when the calendar or the holidays change (A2).
