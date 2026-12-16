@@ -54,7 +54,8 @@ export function ShiftEditor({ calendar }: { calendar: CalendarResponse }) {
     >
       {saveMutation.isSuccess && <p role="status">Shifts saved.</p>}
       {draft.shifts.length === 0 && <p className="page-message">No shifts, so this calendar has no working time.</p>}
-      {draft.shifts.map((shift, position) => {
+      <div className="shift-grid">
+        {draft.shifts.map((shift, position) => {
         const shiftName = `Shift ${String(position + 1)}`;
         const fieldPath = `shifts[${String(position)}]`;
         return (
@@ -100,6 +101,7 @@ export function ShiftEditor({ calendar }: { calendar: CalendarResponse }) {
           </fieldset>
         );
       })}
+      </div>
       <div className="section-actions">
         <button
           type="button"

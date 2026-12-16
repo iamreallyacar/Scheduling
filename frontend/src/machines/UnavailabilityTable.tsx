@@ -22,12 +22,13 @@ export function UnavailabilityTable({ resourceId, unavailabilities, canEdit, onE
   });
 
   if (unavailabilities.length === 0) {
-    return <p className="page-message">No unavailability recorded.</p>;
+    return <p className="page-message section-empty">No unavailability recorded.</p>;
   }
   return (
     <>
       <ProblemSummary problem={problemOf(deleteMutation.error)} />
-      <table aria-label="Unavailabilities">
+      <div className="table-scroll">
+        <table aria-label="Unavailabilities">
         <thead>
           <tr>
             <th scope="col">Kind</th>
@@ -77,7 +78,8 @@ export function UnavailabilityTable({ resourceId, unavailabilities, canEdit, onE
             );
           })}
         </tbody>
-      </table>
+        </table>
+      </div>
     </>
   );
 }

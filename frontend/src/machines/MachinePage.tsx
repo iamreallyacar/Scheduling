@@ -38,40 +38,54 @@ function LoadedMachine({ machine }: { machine: ResourceViewResponse }) {
   return (
     <>
       <h1 id="machine-heading">{machine.name}</h1>
-      <p>Times in {timeZone}</p>
-      <dl className="field-list">
-        <dt>Type</dt>
-        <dd>{machine.resourceType.name}</dd>
-        <dt>Calendar</dt>
-        <dd>{machine.calendar.name}</dd>
-        <dt>Active</dt>
-        <dd>{machine.isActive ? 'Yes' : 'No'}</dd>
-        <dt>Status</dt>
-        <dd>
-          <MachineStatusPill status={machine.status} />
-        </dd>
+      <p className="page-message">Times in {timeZone}</p>
+      <dl className="metadata-grid">
+        <div className="metadata-item">
+          <dt>Type</dt>
+          <dd>{machine.resourceType.name}</dd>
+        </div>
+        <div className="metadata-item">
+          <dt>Calendar</dt>
+          <dd>{machine.calendar.name}</dd>
+        </div>
+        <div className="metadata-item">
+          <dt>Active</dt>
+          <dd>{machine.isActive ? 'Yes' : 'No'}</dd>
+        </div>
+        <div className="metadata-item">
+          <dt>Status</dt>
+          <dd>
+            <MachineStatusPill status={machine.status} />
+          </dd>
+        </div>
       </dl>
-      <h2>Unavailability</h2>
-      <QueryResult query={unavailabilities}>
-        {(loadedUnavailabilities) => (
-          <UnavailabilityTable
-            resourceId={machine.id}
-            unavailabilities={loadedUnavailabilities}
-            canEdit={canPlan}
-            onEdit={setUnavailabilityInForm}
-          />
-        )}
-      </QueryResult>
-      {canPlan && unavailabilityInForm === null && (
-        <button
-          type="button"
-          onClick={() => {
-            setUnavailabilityInForm('new');
-          }}
-        >
-          Record unavailability
-        </button>
-      )}
+      <section className="section-card" aria-label="Unavailability">
+        <div className="section-card-header">
+          <h2>Unavailability</h2>
+          {canPlan && unavailabilityInForm === null && (
+            <button
+              type="button"
+              onClick={() => {
+                setUnavailabilityInForm('new');
+              }}
+            >
+              Record unavailability
+            </button>
+          )}
+        </div>
+        <div className="section-card-body">
+          <QueryResult query={unavailabilities}>
+            {(loadedUnavailabilities) => (
+              <UnavailabilityTable
+                resourceId={machine.id}
+                unavailabilities={loadedUnavailabilities}
+                canEdit={canPlan}
+                onEdit={setUnavailabilityInForm}
+              />
+            )}
+          </QueryResult>
+        </div>
+      </section>
       {unavailabilityInForm !== null && (
         <UnavailabilityForm
           // A new key gives the form fresh state when another unavailability is chosen.

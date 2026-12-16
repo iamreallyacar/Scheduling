@@ -19,9 +19,10 @@ export function HolidayList({ holidays, canDelete }: HolidayListProps) {
     <>
       <ProblemSummary problem={problemOf(deleteMutation.error)} />
       {holidays.length === 0 ? (
-        <p className="page-message">No holidays yet.</p>
+        <p className="page-message section-empty">No holidays yet.</p>
       ) : (
-        <table aria-label="Holidays">
+        <div className="table-scroll">
+          <table aria-label="Holidays">
           <thead>
             <tr>
               <th scope="col">Date</th>
@@ -51,7 +52,8 @@ export function HolidayList({ holidays, canDelete }: HolidayListProps) {
               </tr>
             ))}
           </tbody>
-        </table>
+          </table>
+        </div>
       )}
     </>
   );

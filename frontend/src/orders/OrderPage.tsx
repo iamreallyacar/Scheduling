@@ -58,42 +58,61 @@ function LoadedOrder({ order }: { order: OrderResponse }) {
     <>
       <h1 id="order-heading">Order {order.orderNo}</h1>
       <ProblemSummary problem={problemOf(cancelMutation.error) ?? problemOf(deleteMutation.error)} />
-      <dl className="field-list">
-        <dt>Status</dt>
-        <dd>
-          <OrderStatusText status={order.status} isLate={order.isLate} />
-        </dd>
-        <dt>Progress</dt>
-        <dd>
-          {order.progress.percentComplete}% completed
-        </dd>
-        <dt>Customer</dt>
-        <dd>{order.customerName}</dd>
-        <dt>Product</dt>
-        <dd>
-          {order.product.code} {order.product.name}
-        </dd>
-        <dt>Quantity</dt>
-        <dd>{order.quantity}</dd>
-        <dt>Due date</dt>
-        <dd>{order.dueDate}</dd>
-        <dt>Priority</dt>
-        <dd>{order.priority}</dd>
-        <dt>Created</dt>
-        <dd>
-          <PlantTime value={order.createdAt} />
-        </dd>
+      <dl className="metadata-grid">
+        <div className="metadata-item">
+          <dt>Status</dt>
+          <dd>
+            <OrderStatusText status={order.status} isLate={order.isLate} />
+          </dd>
+        </div>
+        <div className="metadata-item">
+          <dt>Progress</dt>
+          <dd className="progress-cell">
+            <span>{order.progress.percentComplete}% completed</span>
+            <div className="progress-track" aria-hidden="true">
+              <div className="progress-fill" style={{ width: `${String(order.progress.percentComplete)}%` }} />
+            </div>
+          </dd>
+        </div>
+        <div className="metadata-item">
+          <dt>Customer</dt>
+          <dd>{order.customerName}</dd>
+        </div>
+        <div className="metadata-item">
+          <dt>Product</dt>
+          <dd>
+            {order.product.code} {order.product.name}
+          </dd>
+        </div>
+        <div className="metadata-item">
+          <dt>Quantity</dt>
+          <dd>{order.quantity}</dd>
+        </div>
+        <div className="metadata-item">
+          <dt>Due date</dt>
+          <dd>{order.dueDate}</dd>
+        </div>
+        <div className="metadata-item">
+          <dt>Priority</dt>
+          <dd>{order.priority}</dd>
+        </div>
+        <div className="metadata-item">
+          <dt>Created</dt>
+          <dd>
+            <PlantTime value={order.createdAt} />
+          </dd>
+        </div>
         {order.cancelledAt !== null && (
-          <>
+          <div className="metadata-item">
             <dt>Cancelled</dt>
             <dd>
               <PlantTime value={order.cancelledAt} />
             </dd>
-          </>
+          </div>
         )}
       </dl>
       {canPlan && !isEditing && (
-        <div className="form-actions">
+        <div className="action-panel">
           <button
             type="button"
             onClick={() => {

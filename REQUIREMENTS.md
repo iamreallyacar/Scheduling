@@ -106,6 +106,6 @@ Pure frontend visual and layout polish using lean, modern plain CSS (no backend/
 
 ### Slice 3 — Dashboard, Registers, Detail & Editor Polish
 
-- [ ] Upgrade `/dashboard` with a top KPI summary strip (overdue orders, due-soon orders, unscheduled lots, conflicted placements, down machines) linking directly to relevant views, paired with clean card-framed attention tables.
-- [ ] Polish the Orders list and Order detail pages (aligned filter toolbar, status pills, visual completion progress bar, structured metadata summary grid, and cleanly framed operations/lots/dependencies tables and action panels).
-- [ ] Polish the Machines register & detail pages (status pills, unavailability tables/forms), Products register & Routing editor (clean stage/dependency cards), and Plant Calendar (shift editor grid and holiday list) with consistent spacing, alignment, and table overflow handling across laptop and desktop widths.
+- [x] Upgrade `/dashboard` with a top KPI summary strip (overdue orders, due-soon orders, unscheduled lots, conflicted placements, down machines) linking directly to relevant views, paired with clean card-framed attention tables.
+- [x] Polish the Orders list and Order detail pages (aligned filter toolbar, status pills, visual completion progress bar, structured metadata summary grid, and cleanly framed operations/lots/dependencies tables and action panels).
+- [x] Polish the Machines register & detail pages (status pills, unavailability tables/forms), Products register & Routing editor (clean stage/dependency cards), and Plant Calendar (shift editor grid and holiday list) with consistent spacing, alignment, and table overflow handling across laptop and desktop widths.

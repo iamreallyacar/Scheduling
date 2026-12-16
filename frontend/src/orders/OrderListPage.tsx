@@ -27,13 +27,36 @@ export function OrderListPage() {
 
   return (
     <section aria-labelledby="orders-heading">
-      <h1 id="orders-heading">Orders</h1>
+      <div className="page-header">
+        <h1 id="orders-heading">Orders</h1>
+        {canPlan && !isCreating && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsCreating(true);
+            }}
+          >
+            New order
+          </button>
+        )}
+      </div>
       <OrderFilterForm
         key={searchParams.toString()}
         query={query}
         problem={orderPage.isError ? problemOf(orderPage.error) : null}
         onApply={showQuery}
       />
+      {isCreating && (
+        <OrderForm
+          order={null}
+          onSaved={(createdOrderId) => {
+            void navigate(`/orders/${String(createdOrderId)}`);
+          }}
+          onClose={() => {
+            setIsCreating(false);
+          }}
+        />
+      )}
       <QueryResult query={orderPage}>
         {(page) =>
           page.items.length === 0 && page.page === 1 ? (
@@ -51,70 +74,51 @@ export function OrderListPage() {
           )
         }
       </QueryResult>
-      {canPlan && !isCreating && (
-        <button
-          type="button"
-          onClick={() => {
-            setIsCreating(true);
-          }}
-        >
-          New order
-        </button>
-      )}
-      {isCreating && (
-        <OrderForm
-          order={null}
-          onSaved={(createdOrderId) => {
-            void navigate(`/orders/${String(createdOrderId)}`);
-          }}
-          onClose={() => {
-            setIsCreating(false);
-          }}
-        />
-      )}
     </section>
   );
 }
 
 function OrderTable({ page }: { page: OrderPageResponse }) {
   return (
-    <table aria-label="Orders">
-      <thead>
-        <tr>
-          <th scope="col">Order number</th>
-          <th scope="col">Customer</th>
-          <th scope="col">Product</th>
-          <th scope="col">Quantity</th>
-          <th scope="col">Due date</th>
-          <th scope="col">Priority</th>
-          <th scope="col">Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        {page.items.map((order) => (
-          <tr key={order.id}>
-            <th scope="row">
-              <Link to={`/orders/${String(order.id)}`}>{order.orderNo}</Link>
-            </th>
-            <td>{order.customerName}</td>
-            <td>{order.product.code}</td>
-            <td>{order.quantity}</td>
-            <td>{order.dueDate}</td>
-            <td>{order.priority}</td>
-            <td>
-              <OrderStatusText status={order.status} isLate={order.isLate} />
-            </td>
+    <div className="table-scroll">
+      <table aria-label="Orders">
+        <thead>
+          <tr>
+            <th scope="col">Order number</th>
+            <th scope="col">Customer</th>
+            <th scope="col">Product</th>
+            <th scope="col">Quantity</th>
+            <th scope="col">Due date</th>
+            <th scope="col">Priority</th>
+            <th scope="col">Status</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {page.items.map((order) => (
+            <tr key={order.id}>
+              <th scope="row">
+                <Link to={`/orders/${String(order.id)}`}>{order.orderNo}</Link>
+              </th>
+              <td>{order.customerName}</td>
+              <td>{order.product.code}</td>
+              <td>{order.quantity}</td>
+              <td>{order.dueDate}</td>
+              <td>{order.priority}</td>
+              <td>
+                <OrderStatusText status={order.status} isLate={order.isLate} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
 function OrderPager({ page, onGoTo }: { page: OrderPageResponse; onGoTo: (pageNo: number) => void }) {
   const pageCount = Math.max(1, Math.ceil(page.totalCount / page.pageSize));
   return (
-    <div className="row-actions">
+    <div className="row-actions pager-bar">
       <button
         type="button"
         disabled={page.page <= 1}

@@ -31,9 +31,32 @@ export function MachineRegisterPage() {
       {(types) => (
         <>
           <section aria-labelledby="machines-heading">
-            <h1 id="machines-heading">Machines</h1>
+            <div className="page-header">
+              <h1 id="machines-heading">Machines</h1>
+              {canAdminister && machineInForm === null && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMachineInForm('new');
+                  }}
+                >
+                  Add machine
+                </button>
+              )}
+            </div>
             <MachineFilterBar filter={filter} onChange={setFilter} resourceTypes={types} />
             <ProblemSummary problem={problemOf(deleteMutation.error)} />
+            {machineInForm !== null && (
+              <MachineForm
+                // A new key gives the form fresh state when another machine is chosen.
+                key={machineInForm === 'new' ? 'new' : machineInForm.id}
+                machine={machineInForm === 'new' ? null : machineInForm}
+                resourceTypes={types}
+                onClose={() => {
+                  setMachineInForm(null);
+                }}
+              />
+            )}
             <QueryResult query={machines}>
               {(listedMachines) => (
                 <MachineTable
@@ -46,27 +69,6 @@ export function MachineRegisterPage() {
                 />
               )}
             </QueryResult>
-            {canAdminister && machineInForm === null && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMachineInForm('new');
-                }}
-              >
-                Add machine
-              </button>
-            )}
-            {machineInForm !== null && (
-              <MachineForm
-                // A new key gives the form fresh state when another machine is chosen.
-                key={machineInForm === 'new' ? 'new' : machineInForm.id}
-                machine={machineInForm === 'new' ? null : machineInForm}
-                resourceTypes={types}
-                onClose={() => {
-                  setMachineInForm(null);
-                }}
-              />
-            )}
           </section>
           <MachineTypesPanel resourceTypes={types} canEdit={canAdminister} />
         </>
@@ -129,7 +131,8 @@ function MachineTable({ machines, canEdit, onEdit, onDelete }: MachineTableProps
     return <p className="page-message">No machines match.</p>;
   }
   return (
-    <table>
+    <div className="table-scroll">
+      <table>
       <thead>
         <tr>
           <th scope="col">Name</th>
@@ -177,6 +180,7 @@ function MachineTable({ machines, canEdit, onEdit, onDelete }: MachineTableProps
           </tr>
         ))}
       </tbody>
-    </table>
+      </table>
+    </div>
   );
 }

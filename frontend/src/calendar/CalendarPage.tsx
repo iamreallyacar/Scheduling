@@ -15,20 +15,32 @@ export function CalendarPage() {
   return (
     <section aria-labelledby="calendar-heading">
       <h1 id="calendar-heading">Plant calendar</h1>
-      <QueryResult query={calendars}>
-        {(loadedCalendars) =>
-          loadedCalendars.map((calendar) => (
-            <section key={calendar.id} aria-label={calendar.name}>
-              <h2>{calendar.name}</h2>
-              <p className="page-message">Time zone: {calendar.timeZone}</p>
-              {canAdminister ? <ShiftEditor calendar={calendar} /> : <ShiftTable calendar={calendar} />}
-            </section>
-          ))
-        }
-      </QueryResult>
-      <h2>Holidays</h2>
-      <p className="page-message">No calendar has working time on a holiday.</p>
-      <QueryResult query={holidays}>{(loadedHolidays) => <HolidayList holidays={loadedHolidays} canDelete={canAdminister} />}</QueryResult>
+      <div className="detail-sections">
+        <QueryResult query={calendars}>
+          {(loadedCalendars) =>
+            loadedCalendars.map((calendar) => (
+              <section key={calendar.id} aria-label={calendar.name} className="section-card">
+                <div className="section-card-header">
+                  <h2>{calendar.name}</h2>
+                  <span className="page-message">Time zone: {calendar.timeZone}</span>
+                </div>
+                <div className="section-card-body section-card-padded">
+                  {canAdminister ? <ShiftEditor calendar={calendar} /> : <ShiftTable calendar={calendar} />}
+                </div>
+              </section>
+            ))
+          }
+        </QueryResult>
+        <section className="section-card" aria-label="Holidays">
+          <div className="section-card-header">
+            <h2>Holidays</h2>
+            <span className="page-message">No calendar has working time on a holiday.</span>
+          </div>
+          <div className="section-card-body">
+            <QueryResult query={holidays}>{(loadedHolidays) => <HolidayList holidays={loadedHolidays} canDelete={canAdminister} />}</QueryResult>
+          </div>
+        </section>
+      </div>
       {canAdminister && <HolidayForm />}
     </section>
   );

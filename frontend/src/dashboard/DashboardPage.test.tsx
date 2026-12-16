@@ -57,8 +57,11 @@ describe('dashboard', () => {
     expect(within(dueSoonRow).getByText('Scheduled')).toBeInTheDocument();
     expect(within(dueSoonRow).queryByText('Late')).not.toBeInTheDocument();
 
+    expect(screen.getByRole('link', { name: '1 overdue order' })).toHaveAttribute('href', '/orders?late=true');
+    expect(screen.getByRole('link', { name: '2 due by 2026-12-01' })).toHaveAttribute('href', '/orders?dueTo=2026-12-01');
     expect(screen.getByRole('link', { name: '12 unscheduled lots' })).toHaveAttribute('href', '/schedule');
     expect(screen.getByRole('link', { name: '1 conflicted placement' })).toHaveAttribute('href', '/schedule');
+    expect(screen.getByRole('link', { name: '1 machine down' })).toHaveAttribute('href', '/machines');
 
     const machines = screen.getByRole('table', { name: 'Machines down' });
     const pressRow = rowOf(within(machines).getByRole('rowheader', { name: 'Press 1' }));

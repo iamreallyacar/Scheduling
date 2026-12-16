@@ -21,74 +21,20 @@ export function ProductRegisterPage() {
 
   return (
     <section aria-labelledby="products-heading">
-      <h1 id="products-heading">Products</h1>
+      <div className="page-header">
+        <h1 id="products-heading">Products</h1>
+        {canAdminister && productInForm === null && (
+          <button
+            type="button"
+            onClick={() => {
+              setProductInForm('new');
+            }}
+          >
+            Add product
+          </button>
+        )}
+      </div>
       <ProblemSummary problem={problemOf(deleteMutation.error)} />
-      <QueryResult query={products}>
-        {(listedProducts) =>
-          listedProducts.length === 0 ? (
-            <p className="page-message">No products yet.</p>
-          ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Code</th>
-                  <th scope="col">Name</th>
-                  <th scope="col">Size or spec</th>
-                  <th scope="col">Routing</th>
-                  {canAdminister && <th scope="col">Actions</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {listedProducts.map((product) => (
-                  <tr key={product.id}>
-                    <th scope="row">{product.code}</th>
-                    <td>{product.name}</td>
-                    <td>{product.spec}</td>
-                    <td>
-                      <Link to={`/products/${String(product.id)}/routing`} aria-label={`Routing of ${product.code}`}>
-                        {canAdminister ? 'Edit routing' : 'View routing'}
-                      </Link>
-                    </td>
-                    {canAdminister && (
-                      <td className="row-actions">
-                        <button
-                          type="button"
-                          aria-label={`Edit ${product.code}`}
-                          onClick={() => {
-                            setProductInForm(product);
-                          }}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Delete ${product.code}`}
-                          disabled={deleteMutation.isPending}
-                          onClick={() => {
-                            deleteMutation.mutate(product.id);
-                          }}
-                        >
-                          Delete
-                        </button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )
-        }
-      </QueryResult>
-      {canAdminister && productInForm === null && (
-        <button
-          type="button"
-          onClick={() => {
-            setProductInForm('new');
-          }}
-        >
-          Add product
-        </button>
-      )}
       {productInForm !== null && (
         <ProductForm
           // A new key gives the form fresh state when another product is chosen.
@@ -99,6 +45,64 @@ export function ProductRegisterPage() {
           }}
         />
       )}
+      <QueryResult query={products}>
+        {(listedProducts) =>
+          listedProducts.length === 0 ? (
+            <p className="page-message">No products yet.</p>
+          ) : (
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Code</th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Size or spec</th>
+                    <th scope="col">Routing</th>
+                    {canAdminister && <th scope="col">Actions</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {listedProducts.map((product) => (
+                    <tr key={product.id}>
+                      <th scope="row">{product.code}</th>
+                      <td>{product.name}</td>
+                      <td>{product.spec}</td>
+                      <td>
+                        <Link to={`/products/${String(product.id)}/routing`} aria-label={`Routing of ${product.code}`}>
+                          {canAdminister ? 'Edit routing' : 'View routing'}
+                        </Link>
+                      </td>
+                      {canAdminister && (
+                        <td className="row-actions">
+                          <button
+                            type="button"
+                            aria-label={`Edit ${product.code}`}
+                            onClick={() => {
+                              setProductInForm(product);
+                            }}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete ${product.code}`}
+                            disabled={deleteMutation.isPending}
+                            onClick={() => {
+                              deleteMutation.mutate(product.id);
+                            }}
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        }
+      </QueryResult>
     </section>
   );
 }
