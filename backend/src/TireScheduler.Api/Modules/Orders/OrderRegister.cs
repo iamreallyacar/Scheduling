@@ -68,7 +68,9 @@ internal sealed class OrderRegister(
             }
 
             // Generated again from the product's current routing. The lots and
-            // dependencies go with their operations (cascade).
+            // dependencies go with their operations (cascade), and any scenario placements of
+            // the replaced lots leave with them.
+            await lotPlacements.RemoveUnstartedAsync(lotIds, cancellationToken);
             GeneratedOperations generated = await GenerateAsync(productId, quantity, cancellationToken);
             await context.Operations.Where(operation => operation.OrderId == orderId).ExecuteDeleteAsync(cancellationToken);
             order.Operations.AddRange(generated.Operations);
@@ -128,6 +130,7 @@ internal sealed class OrderRegister(
 
         order.IsDeleted = true;
         await context.SaveChangesAsync(cancellationToken);
+        await lotPlacements.RemoveUnstartedAsync(lotIds, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 

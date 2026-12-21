@@ -159,7 +159,7 @@ namespace TireScheduler.Api.Modules.MasterData.Migrations
                 unique: true);
 
             // Hand-written data step: the plant default calendar that every machine references,
-            // Monday to Friday in three 8-hour shifts (A3, AC-40). Written as SQL without an
+            // Monday to Friday in three 8-hour shifts. Written as SQL without an
             // explicit id, so the id sequence stays correct for calendars added later.
             migrationBuilder.Sql(
                 """

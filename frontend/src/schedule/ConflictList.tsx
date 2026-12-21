@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import type { ConflictedPlacementResponse } from '../api/generated';
+import { SCHEDULE_VERSION } from '../api/scheduleVersion';
 import { formatPlantTime } from '../calendar/plantClock';
 import { usePlantTimeZone } from '../calendar/plantTimeZone';
 import { QueryResult } from '../forms/QueryResult';
@@ -9,14 +10,15 @@ import { useConflictedPlacements } from './scheduleQueries';
 import { ViolationList, type ConflictLinkRenderer } from './ViolationList';
 
 interface ConflictListProps {
+  versionId?: string;
   /** Opens the placement form; null when the user cannot plan. */
   onMove: ((target: PlacementTarget) => void) | null;
   renderConflictLink: ConflictLinkRenderer;
 }
 
 /** The placements that later facts made break a rule. The server finds them; the page only lists them. */
-export function ConflictList({ onMove, renderConflictLink }: ConflictListProps) {
-  const conflictedPlacements = useConflictedPlacements();
+export function ConflictList({ versionId = SCHEDULE_VERSION, onMove, renderConflictLink }: ConflictListProps) {
+  const conflictedPlacements = useConflictedPlacements(versionId);
   return (
     <QueryResult query={conflictedPlacements}>
       {(placements) => (

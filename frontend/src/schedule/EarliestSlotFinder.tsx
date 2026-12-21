@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { EarliestSlotResponse, ResourceViewResponse } from '../api/generated';
 import { problemOf, type ApiProblem } from '../api/problem';
+import { SCHEDULE_VERSION } from '../api/scheduleVersion';
 import { formatPlantTime } from '../calendar/plantClock';
 import { usePlantTimeZone } from '../calendar/plantTimeZone';
 import { START_GRID_STEP_SECONDS, SelectField, TextField } from '../forms/Fields';
@@ -17,11 +18,12 @@ interface EarliestSlotFinderProps {
   target: PlacementTarget;
   /** The machines the Placement part offers: the active ones of the lot's type. */
   machines: readonly ResourceViewResponse[];
+  versionId?: string;
   onUse: (slot: EarliestSlotResponse) => void;
 }
 
 /** The server searches and checks every rule; the part shows its answer and saves nothing. */
-export function EarliestSlotFinder({ target, machines, onUse }: EarliestSlotFinderProps) {
+export function EarliestSlotFinder({ target, machines, versionId = SCHEDULE_VERSION, onUse }: EarliestSlotFinderProps) {
   const timeZone = usePlantTimeZone();
   const [searchResourceId, setSearchResourceId] = useState(ANY_MACHINE);
   const [notBefore, setNotBefore] = useState('');
@@ -34,7 +36,7 @@ export function EarliestSlotFinder({ target, machines, onUse }: EarliestSlotFind
     setSearch(null);
     setTimeProblem(null);
   };
-  const earliestSlot = useEarliestSlot(target.lotId, search);
+  const earliestSlot = useEarliestSlot(target.lotId, search, versionId);
   const problem = timeProblem ?? (earliestSlot.isError ? problemOf(earliestSlot.error) : null);
   const findSlot = () => {
     const reading = readPlantTimes({ notBefore }, timeZone);

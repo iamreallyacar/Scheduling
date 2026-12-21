@@ -18,7 +18,7 @@ namespace TireScheduler.Api.Modules.Scheduling.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("scheduling")
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -77,11 +77,20 @@ namespace TireScheduler.Api.Modules.Scheduling.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("NameUpperCase")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("upper(\"Name\")", true);
+
                     b.HasKey("Id");
 
                     b.HasIndex("IsLive")
                         .IsUnique()
                         .HasFilter("\"IsLive\"");
+
+                    b.HasIndex("NameUpperCase")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ScheduleVersions_Name");
 
                     b.ToTable("ScheduleVersions", "scheduling");
                 });

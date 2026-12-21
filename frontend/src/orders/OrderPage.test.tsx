@@ -143,6 +143,35 @@ describe('order page', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('cannot be cancelled while one of its lots is in progress');
   });
 
+  it('closes open lot forms when the order is cancelled', async () => {
+    let currentOrder = order;
+    stubOrderApi(
+      plannerUser,
+      {
+        [`POST ${ORDER_PATH}/cancel`]: () => {
+          currentOrder = { ...order, status: 'Cancelled', cancelledAt: '2026-11-16T08:00:00Z', actions: { canScheduleAsap: false } };
+          return { status: 204 };
+        },
+        'GET /api/v1/resources': () => ({ status: 200, body: [] }),
+      },
+      () => currentOrder,
+    );
+    const user = userEvent.setup();
+    renderApp('/orders/5');
+
+    const [firstPlaceButton] = await screen.findAllByRole('button', { name: 'Place...' });
+    expect(firstPlaceButton).toBeDefined();
+    if (firstPlaceButton !== undefined) {
+      await user.click(firstPlaceButton);
+    }
+    expect(await screen.findByRole('heading', { name: /Place/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Cancel order' }));
+
+    await screen.findByText('Cancelled', { selector: 'dt' });
+    expect(screen.queryByRole('heading', { name: /Place/i })).not.toBeInTheDocument();
+  });
+
   it('AC_18 a Planner deletes the order and is taken back to the list', async () => {
     const requests = stubOrderApi(plannerUser, { [`DELETE ${ORDER_PATH}`]: () => ({ status: 204 }) });
     const user = userEvent.setup();
@@ -429,7 +458,7 @@ const placedOrder: OrderResponse = {
   ),
 };
 
-// A started lot stays where it is, and its progress can still be corrected (AC-234).
+// A started lot stays where it is, and its progress can still be corrected.
 const startedLotActions = { canChangePlacement: false, canRecordProgress: true };
 
 // The placed curing lot started at 08:15, and then completed at 19:00, in Berlin.

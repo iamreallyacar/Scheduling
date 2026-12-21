@@ -1107,6 +1107,118 @@
         }
       }
     },
+    "/api/v1/versions": {
+      "get": {
+        "tags": [
+          "Schedule"
+        ],
+        "operationId": "ListScheduleVersions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ScheduleVersionResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Schedule"
+        ],
+        "operationId": "CreateScheduleVersion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateScheduleVersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleVersionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/versions/{versionId}": {
+      "put": {
+        "tags": [
+          "Schedule"
+        ],
+        "operationId": "RenameScheduleVersion",
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameScheduleVersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleVersionResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Schedule"
+        ],
+        "operationId": "DeleteScheduleVersion",
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/v1/versions/{versionId}/lots/{lotId}/placement": {
       "put": {
         "tags": [
@@ -1777,6 +1889,25 @@
               "integer"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "CreateScheduleVersionRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "sourceVersionId": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -2733,6 +2864,19 @@
           }
         }
       },
+      "RenameScheduleVersionRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          }
+        }
+      },
       "ResourceKind": {
         "enum": [
           "Machine"
@@ -3056,6 +3200,45 @@
               "string"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "ScheduleVersionActionsResponse": {
+        "required": [
+          "canRename",
+          "canDelete"
+        ],
+        "type": "object",
+        "properties": {
+          "canRename": {
+            "type": "boolean"
+          },
+          "canDelete": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ScheduleVersionResponse": {
+        "required": [
+          "id",
+          "name",
+          "isLive",
+          "actions"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isLive": {
+            "type": "boolean"
+          },
+          "actions": {
+            "$ref": "#/components/schemas/ScheduleVersionActionsResponse"
           }
         }
       },

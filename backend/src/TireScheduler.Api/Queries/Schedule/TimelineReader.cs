@@ -83,6 +83,9 @@ internal sealed class TimelineReader(
         List<OrderSummary> ordersInRange = [.. placementsInRange.Select(placement => lotsById[placement.LotId].Order).DistinctBy(order => order.Id)];
         int[] lotIdsOfTheirOrders = [.. ordersInRange.SelectMany(order => order.LotIds)];
         IReadOnlyDictionary<int, PlacementValues> placementsOfTheirLots = await placements.PlacementsOfLotsAsync(versionId, lotIdsOfTheirOrders, cancellationToken);
+        IReadOnlyDictionary<int, PlacementValues> livePlacements = versionId == ScheduleVersionAlias.Live
+            ? placementsOfTheirLots
+            : await placements.PlacementsOfLotsAsync(ScheduleVersionAlias.Live, [.. placementsInRange.Select(placement => placement.LotId)], cancellationToken);
         IReadOnlyDictionary<int, LotActuals> actualsOfTheirLots = await progress.ActualsOfLotsAsync(lotIdsOfTheirOrders, cancellationToken);
         DateTimeOffset now = clock.GetUtcNow();
         Dictionary<int, bool> isLateByOrder = ordersInRange.ToDictionary(
@@ -105,7 +108,7 @@ internal sealed class TimelineReader(
                     Quantity = lotContext.Lot.Quantity,
                     DurationMinutes = lotContext.Lot.DurationMinutes,
                     Status = status,
-                    Actions = LotActionRules.Derive(status, orderIsCancelled: lotContext.Order.CancelledAt is not null, isPlacedLive: true),
+                    Actions = LotActionRules.Derive(status, orderIsCancelled: lotContext.Order.CancelledAt is not null, isPlacedLive: livePlacements.ContainsKey(lotContext.Lot.Id)),
                     OrderId = lotContext.Order.Id,
                     OrderNo = lotContext.Order.OrderNo,
                     Product = lotContext.Order.Product,

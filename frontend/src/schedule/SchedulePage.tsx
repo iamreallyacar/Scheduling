@@ -1,35 +1,65 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { SCHEDULE_VERSION } from '../api/scheduleVersion';
 import { useSignedInUser } from '../auth/signedInUser';
 import { usePlantTimeZone } from '../calendar/plantTimeZone';
 import { ConflictList } from './ConflictList';
 import { PlacementForm } from './PlacementForm';
 import type { PlacementTarget } from './placementTarget';
+import { ScenarioSwitcherBar } from './ScenarioSwitcherBar';
+import { useScheduleVersions } from './scheduleQueries';
 import { ScheduleTimeline } from './ScheduleTimeline';
 import { addDays, DAYS_SHOWN, firstDayHolding, isPlantDate, plantToday, type TimelineZoom } from './timelineRange';
 import { UnscheduledLotQueue } from './UnscheduledLotQueue';
 import { useNow } from './useNow';
 import { useTimelineView } from './useTimelineView';
 
-// The shown range lives in the address, so it survives opening an order and coming back.
+// The shown range and selected version live in the address, so they survive opening an order and coming back.
 const FIRST_DAY_PARAMETER = 'from';
 const ZOOM_PARAMETER = 'zoom';
+const VERSION_PARAMETER = 'version';
 const DAY_ZOOM = 'day';
 
-/** The schedule of the live version: the timeline, the conflicted placements and the lots that wait for placement. A Planner places and moves them. */
+/** The schedule of the selected version (live or scenario): the timeline, conflicted placements, and unscheduled lots. */
 export function SchedulePage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const versionsQuery = useScheduleVersions();
+  const versionParam = searchParams.get(VERSION_PARAMETER);
+  const selectedVersionId = versionParam !== null && versionParam.length > 0 ? versionParam : SCHEDULE_VERSION;
+  const versions = versionsQuery.data ?? [];
+  const selectedVersion = versions.find((v) => (selectedVersionId === SCHEDULE_VERSION ? v.isLive : String(v.id) === selectedVersionId));
+
+  const selectVersion = (nextVersionId: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (nextVersionId === SCHEDULE_VERSION) {
+      next.delete(VERSION_PARAMETER);
+    } else {
+      next.set(VERSION_PARAMETER, nextVersionId);
+    }
+    setSearchParams(next);
+  };
+
   return (
     <section aria-labelledby="schedule-heading" className="schedule-page">
       <div className="schedule-header">
         <h1 id="schedule-heading">Schedule</h1>
-        <p className="schedule-version">Version: Live</p>
+        {versions.length > 0 ? (
+          <ScenarioSwitcherBar
+            versions={versions}
+            selectedVersionId={selectedVersionId}
+            selectedVersion={selectedVersion}
+            onSelectVersion={selectVersion}
+          />
+        ) : (
+          <p className="schedule-version">Version: Live</p>
+        )}
       </div>
-      <ScheduleOfRange />
+      <ScheduleOfRange versionId={selectedVersionId} />
     </section>
   );
 }
 
-function ScheduleOfRange() {
+function ScheduleOfRange({ versionId }: { versionId: string }) {
   const timeZone = usePlantTimeZone();
   const [searchParams, setSearchParams] = useSearchParams();
   const nowMs = useNow();
@@ -47,11 +77,20 @@ function ScheduleOfRange() {
   // Without a first day the timeline shows the range that holds today.
   const firstDay = firstDayParameter ?? firstDayHolding(plantToday(timeZone, new Date(nowMs)), zoom);
   const showRange = (shownFirstDay: string, shownZoom: TimelineZoom) => {
-    setSearchParams(shownZoom === 'day' ? { [FIRST_DAY_PARAMETER]: shownFirstDay, [ZOOM_PARAMETER]: DAY_ZOOM } : { [FIRST_DAY_PARAMETER]: shownFirstDay });
+    const next = new URLSearchParams(searchParams);
+    next.set(FIRST_DAY_PARAMETER, shownFirstDay);
+    if (shownZoom === 'day') {
+      next.set(ZOOM_PARAMETER, DAY_ZOOM);
+    } else {
+      next.delete(ZOOM_PARAMETER);
+    }
+    setSearchParams(next);
   };
 
   return (
     <ScheduleContent
+      key={versionId}
+      versionId={versionId}
       nowMs={nowMs}
       firstDay={firstDay}
       zoom={zoom}
@@ -72,6 +111,7 @@ function ScheduleOfRange() {
 }
 
 interface ScheduleContentProps {
+  versionId: string;
   nowMs: number;
   firstDay: string;
   zoom: TimelineZoom;
@@ -81,12 +121,17 @@ interface ScheduleContentProps {
   onZoom: (zoom: TimelineZoom) => void;
 }
 
-function ScheduleContent({ nowMs, firstDay, zoom, ...rangeActions }: ScheduleContentProps) {
+function ScheduleContent({ versionId, nowMs, firstDay, zoom, ...rangeActions }: ScheduleContentProps) {
   const { canPlan } = useSignedInUser();
   const [lotInForm, setLotInForm] = useState<PlacementTarget | null>(null);
-  const timelineView = useTimelineView(firstDay, zoom, () => {
-    setLotInForm(null);
-  });
+  const timelineView = useTimelineView(
+    firstDay,
+    zoom,
+    () => {
+      setLotInForm(null);
+    },
+    versionId,
+  );
   const [queueHidden, setQueueHidden] = useState(false);
   const openForm = canPlan
     ? (target: PlacementTarget) => {
@@ -103,6 +148,7 @@ function ScheduleContent({ nowMs, firstDay, zoom, ...rangeActions }: ScheduleCon
             // A new key gives the form fresh state when another lot is chosen.
             key={lotInForm.lotId}
             target={lotInForm}
+            versionId={versionId}
             renderConflictLink={timelineView.renderConflictLink}
             onClose={() => {
               setLotInForm(null);
@@ -113,7 +159,7 @@ function ScheduleContent({ nowMs, firstDay, zoom, ...rangeActions }: ScheduleCon
       <ScheduleTimeline view={timelineView} nowMs={nowMs} onMove={openForm} {...rangeActions} />
       <div className="schedule-lower">
         <div className="schedule-section">
-          <ConflictList onMove={openForm} renderConflictLink={timelineView.renderConflictLink} />
+          <ConflictList versionId={versionId} onMove={openForm} renderConflictLink={timelineView.renderConflictLink} />
         </div>
         <div className="schedule-section">
           <div className="schedule-queue-controls">
@@ -127,7 +173,7 @@ function ScheduleContent({ nowMs, firstDay, zoom, ...rangeActions }: ScheduleCon
               {queueHidden ? 'Show queue' : 'Hide queue'}
             </button>
           </div>
-          {!queueHidden && <UnscheduledLotQueue onPlace={openForm} />}
+          {!queueHidden && <UnscheduledLotQueue versionId={versionId} onPlace={openForm} />}
         </div>
       </div>
     </>

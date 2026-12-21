@@ -8,14 +8,14 @@ internal static class OrderProgressRules
     public static OrderProgressResponse Measure(IEnumerable<OperationResponse> operations)
     {
         LotResponse[] lots = operations.SelectMany(operation => operation.Lots).ToArray();
-        int completedQuantity = lots.Where(lot => lot.Status == LotStatus.Completed).Sum(lot => lot.Quantity);
+        long completedQuantity = lots.Where(lot => lot.Status == LotStatus.Completed).Sum(lot => (long)lot.Quantity);
         // Every order has a lot of quantity 1 or more, so the total is never 0.
-        int totalQuantity = lots.Sum(lot => lot.Quantity);
+        long totalQuantity = lots.Sum(lot => (long)lot.Quantity);
         return new OrderProgressResponse
         {
-            CompletedQuantity = completedQuantity,
-            TotalQuantity = totalQuantity,
-            PercentComplete = completedQuantity * 100 / totalQuantity,
+            CompletedQuantity = (int)Math.Min(completedQuantity, int.MaxValue),
+            TotalQuantity = (int)Math.Min(totalQuantity, int.MaxValue),
+            PercentComplete = (int)(completedQuantity * 100L / totalQuantity),
         };
     }
 }

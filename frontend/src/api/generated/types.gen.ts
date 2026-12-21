@@ -61,6 +61,11 @@ export type CreateResourceRequest = {
     resourceTypeId: null | number;
 };
 
+export type CreateScheduleVersionRequest = {
+    name: string;
+    sourceVersionId?: null | string;
+};
+
 export type CurrentUserResponse = {
     name: string;
     email: string;
@@ -289,6 +294,10 @@ export type ProposedPlacementRequest = {
     plannedStart: null | string;
 };
 
+export type RenameScheduleVersionRequest = {
+    name: string;
+};
+
 export type ResourceKind = 'Machine';
 
 export type ResourceResponse = {
@@ -365,6 +374,18 @@ export type RuleViolationResponse = {
     conflict: ConflictResponse;
     detail: string;
     earliestAllowedStart: null | string;
+};
+
+export type ScheduleVersionActionsResponse = {
+    canRename: boolean;
+    canDelete: boolean;
+};
+
+export type ScheduleVersionResponse = {
+    id: number;
+    name: string;
+    isLive: boolean;
+    actions: ScheduleVersionActionsResponse;
 };
 
 export type SignInRequest = {
@@ -1071,6 +1092,74 @@ export type UpdateUnavailabilityResponses = {
 };
 
 export type UpdateUnavailabilityResponse = UpdateUnavailabilityResponses[keyof UpdateUnavailabilityResponses];
+
+export type ListScheduleVersionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/versions';
+};
+
+export type ListScheduleVersionsResponses = {
+    /**
+     * OK
+     */
+    200: Array<ScheduleVersionResponse>;
+};
+
+export type ListScheduleVersionsResponse = ListScheduleVersionsResponses[keyof ListScheduleVersionsResponses];
+
+export type CreateScheduleVersionData = {
+    body: CreateScheduleVersionRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/versions';
+};
+
+export type CreateScheduleVersionResponses = {
+    /**
+     * Created
+     */
+    201: ScheduleVersionResponse;
+};
+
+export type CreateScheduleVersionResponse = CreateScheduleVersionResponses[keyof CreateScheduleVersionResponses];
+
+export type DeleteScheduleVersionData = {
+    body?: never;
+    path: {
+        versionId: string;
+    };
+    query?: never;
+    url: '/api/v1/versions/{versionId}';
+};
+
+export type DeleteScheduleVersionResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteScheduleVersionResponse = DeleteScheduleVersionResponses[keyof DeleteScheduleVersionResponses];
+
+export type RenameScheduleVersionData = {
+    body: RenameScheduleVersionRequest;
+    path: {
+        versionId: string;
+    };
+    query?: never;
+    url: '/api/v1/versions/{versionId}';
+};
+
+export type RenameScheduleVersionResponses = {
+    /**
+     * OK
+     */
+    200: ScheduleVersionResponse;
+};
+
+export type RenameScheduleVersionResponse = RenameScheduleVersionResponses[keyof RenameScheduleVersionResponses];
 
 export type RemoveLotPlacementData = {
     body?: never;

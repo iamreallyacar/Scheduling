@@ -46,8 +46,17 @@ function LoadedOrder({ order }: { order: OrderResponse }) {
   const [isReviewingProposal, setIsReviewingProposal] = useState(false);
   const navigate = useNavigate();
 
+  const closeSubPanels = () => {
+    setIsReviewingProposal(false);
+    setLotInForm(null);
+    setLotInProgressForm(null);
+  };
+
   // A write answers without the order; the query client reads it again.
-  const cancelMutation = useMutation({ mutationFn: () => cancelOrder(order.id) });
+  const cancelMutation = useMutation({
+    mutationFn: () => cancelOrder(order.id),
+    onSuccess: closeSubPanels,
+  });
   const deleteMutation = useMutation({
     mutationFn: () => deleteOrder(order.id),
     meta: { deletedQueryKey: queryKeys.order(order.id) },
@@ -166,6 +175,7 @@ function LoadedOrder({ order }: { order: OrderResponse }) {
           order={order}
           onSaved={() => {
             setIsEditing(false);
+            closeSubPanels();
           }}
           onClose={() => {
             setIsEditing(false);

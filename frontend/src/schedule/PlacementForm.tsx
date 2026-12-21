@@ -18,6 +18,7 @@ import { ViolationList, type ConflictLinkRenderer } from './ViolationList';
 
 interface PlacementFormProps {
   target: PlacementTarget;
+  versionId?: string;
   onClose: () => void;
   /** Given where a view can show the conflicting items of a rejection. */
   renderConflictLink?: ConflictLinkRenderer;
@@ -26,7 +27,7 @@ interface PlacementFormProps {
 // The server checks every rule and computes the
 // planned end, so the form shows "Calculated when saved" (WQ1) and lists the rules a rejected save
 // broke (R7). A suggested slot only fills the Placement part; the planner still saves it.
-export function PlacementForm({ target, onClose, renderConflictLink }: PlacementFormProps) {
+export function PlacementForm({ target, versionId = SCHEDULE_VERSION, onClose, renderConflictLink }: PlacementFormProps) {
   const timeZone = usePlantTimeZone();
   // The server filters the machines; R1 is still checked when saving.
   const machines = useMachines({ resourceTypeId: target.resourceType.id, isActive: true });
@@ -38,10 +39,10 @@ export function PlacementForm({ target, onClose, renderConflictLink }: Placement
 
   // Empty fields are sent as null, so the server reports what is missing.
   const saveMutation = useMutation({
-    mutationFn: (plannedStart: string | null) => placeLot(SCHEDULE_VERSION, target.lotId, { resourceId: numberOrNullIfEmpty(resourceId), plannedStart }),
+    mutationFn: (plannedStart: string | null) => placeLot(versionId, target.lotId, { resourceId: numberOrNullIfEmpty(resourceId), plannedStart }),
     onSuccess: onClose,
   });
-  const removeMutation = useMutation({ mutationFn: () => removeLotPlacement(SCHEDULE_VERSION, target.lotId), onSuccess: onClose });
+  const removeMutation = useMutation({ mutationFn: () => removeLotPlacement(versionId, target.lotId), onSuccess: onClose });
   const problem = timeProblem ?? problemOf(saveMutation.error) ?? problemOf(removeMutation.error);
   const title = `${target.placement === null ? 'Place' : 'Move'} lot - ${lotTitle(target)}`;
 
@@ -89,6 +90,7 @@ export function PlacementForm({ target, onClose, renderConflictLink }: Placement
           <EarliestSlotFinder
             target={target}
             machines={loadedMachines}
+            versionId={versionId}
             onUse={(slot) => {
               setResourceId(String(slot.resource.id));
               setStart(utcToPlantLocal(slot.plannedStart, timeZone));

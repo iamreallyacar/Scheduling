@@ -17,6 +17,7 @@ public static class SchedulingModule
         services.AddScoped<UnavailabilityRegister>();
         services.AddScoped<IUnavailabilityReader, UnavailabilityReader>();
         services.AddScoped<ScheduleVersions>();
+        services.AddScoped<ScheduleVersionRegister>();
         services.AddScoped<EngineWorkingTimeLoader>();
         services.AddScoped<IWorkingPeriodReader, WorkingPeriodReader>();
         services.AddScoped<ScheduleSnapshotLoader>();
@@ -37,6 +38,7 @@ public static class SchedulingModule
     public static RouteGroupBuilder MapSchedulingEndpoints(this RouteGroupBuilder api)
     {
         UnavailabilityEndpoints.Map(api);
+        ScheduleVersionEndpoints.Map(api);
         PlacementEndpoints.Map(api);
         return api;
     }

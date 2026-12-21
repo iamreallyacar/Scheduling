@@ -107,6 +107,18 @@ export const updateUnavailability = (resourceId: Api.UpdateUnavailabilityData['p
 export const deleteUnavailability = (resourceId: Api.DeleteUnavailabilityData['path']['resourceId'], id: Api.DeleteUnavailabilityData['path']['id']) =>
   requestApi<Api.DeleteUnavailabilityResponse>('DELETE', { url: '/api/v1/resources/{resourceId}/unavailabilities/{id}', path: { resourceId, id } } satisfies Api.DeleteUnavailabilityData);
 
+export const listScheduleVersions = () =>
+  requestApi<Api.ListScheduleVersionsResponse>('GET', { url: '/api/v1/versions' } satisfies Api.ListScheduleVersionsData);
+
+export const createScheduleVersion = (body: Api.CreateScheduleVersionData['body']) =>
+  requestApi<Api.CreateScheduleVersionResponse>('POST', { url: '/api/v1/versions', body } satisfies Api.CreateScheduleVersionData);
+
+export const renameScheduleVersion = (versionId: Api.RenameScheduleVersionData['path']['versionId'], body: Api.RenameScheduleVersionData['body']) =>
+  requestApi<Api.RenameScheduleVersionResponse>('PUT', { url: '/api/v1/versions/{versionId}', path: { versionId }, body } satisfies Api.RenameScheduleVersionData);
+
+export const deleteScheduleVersion = (versionId: Api.DeleteScheduleVersionData['path']['versionId']) =>
+  requestApi<Api.DeleteScheduleVersionResponse>('DELETE', { url: '/api/v1/versions/{versionId}', path: { versionId } } satisfies Api.DeleteScheduleVersionData);
+
 export const placeLot = (versionId: Api.PlaceLotData['path']['versionId'], lotId: Api.PlaceLotData['path']['lotId'], body: Api.PlaceLotData['body']) =>
   requestApi<Api.PlaceLotResponse>('PUT', { url: '/api/v1/versions/{versionId}/lots/{lotId}/placement', path: { versionId, lotId }, body } satisfies Api.PlaceLotData);
 

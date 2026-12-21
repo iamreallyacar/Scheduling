@@ -6,9 +6,9 @@ Give production planners at a single-plant tire manufacturer (roughly 15–25 ma
 
 ## Non-Goals
 
-- Drag-and-drop Gantt editing (v1 uses form-based placement and a read-only timeline).
 - Multi-order auto-scheduling, schedule optimisation, and backward scheduling.
-- What-if scenario creation, comparison, and schedule publishing/freezing (v1 exposes only the single `live` schedule version).
+- Cascade-pushing downstream lots on drag or multi-lot bulk drag (v3 drags one unstarted lot at a time).
+- Schedule freezing / frozen-horizon windows (v3 adds what-if scenarios, diffing, and atomic publish).
 - Customer register, per-machine calendars/overtime exceptions, sequence-dependent changeover/mold times, machine-product eligibility/rates, and manual lot splitting (v1 creates one lot per operation).
 - Bill of materials, material stock checks, and molds/crews as secondary constrained resources.
 - User management UI, single sign-on, audit trail, optimistic concurrency (`ETag`), CSV/PDF import/export, notifications, and ERP/MES integration.
@@ -88,7 +88,7 @@ Give production planners at a single-plant tire manufacturer (roughly 15–25 ma
 - [x] Deterministic synthetic plant generator (`small`, `plant`, `stress` presets) and HTTP API loader populate empty plants and optionally schedule orders via ASAP proposals.
 - [x] Under the overloaded `stress` preset (25 machines × 2 weeks), engine operations finish under 100 ms and API schedule/dashboard reads finish under 500 ms.
 
-## Planned Requirements (v2 — Visual Polish & Adaptive Desktop Layout)
+## Delivered Requirements (v2 — Visual Polish & Adaptive Desktop Layout)
 
 Pure frontend visual and layout polish using lean, modern plain CSS (no backend/API changes, no new CSS frameworks, no dark mode). Targets laptop through wide desktop viewports while preserving all existing semantic HTML/ARIA roles and accessible behavior.
 
@@ -109,3 +109,33 @@ Pure frontend visual and layout polish using lean, modern plain CSS (no backend/
 - [x] Upgrade `/dashboard` with a top KPI summary strip (overdue orders, due-soon orders, unscheduled lots, conflicted placements, down machines) linking directly to relevant views, paired with clean card-framed attention tables.
 - [x] Polish the Orders list and Order detail pages (aligned filter toolbar, status pills, visual completion progress bar, structured metadata summary grid, and cleanly framed operations/lots/dependencies tables and action panels).
 - [x] Polish the Machines register & detail pages (status pills, unavailability tables/forms), Products register & Routing editor (clean stage/dependency cards), and Plant Calendar (shift editor grid and holiday list) with consistent spacing, alignment, and table overflow handling across laptop and desktop widths.
+
+## Planned Requirements (v3 — What-If Scenarios & Drag-and-Drop Gantt)
+
+Adds sandboxed what-if scenario planning (with live diff and atomic publish) and direct drag-and-drop Gantt editing with live constraint preview. Builds on the existing `ScheduleVersion` data model, `TireScheduler.Engine` rules (R1–R8), and v2 full-width timeline canvas without duplicating calendar/DST math in the frontend.
+
+### Slice 1 — Scenario Lifecycle & Sandboxed Editing
+
+- [x] Planners can list schedule versions (`live` plus named scenarios), create a new scenario cloned from `live` or another scenario (trimmed, case-insensitively unique name up to 100 characters), rename a scenario, and delete a scenario; `live` cannot be renamed or deleted. Viewers have read-only access to all versions.
+- [x] All version-scoped reads and writes (timeline, unscheduled lots, conflicts, placement create/move/remove, earliest-slot, and ASAP proposal/commit) operate against the selected version without mutating `live`; calendar edits continue recomputing `plannedEnd` across all versions, and order cancellations atomically remove unstarted placements across all versions.
+- [x] Started and completed lots (`actualStart` set) remain immutable in scenarios (R8) and reflect shop-floor progress; dashboard KPIs, order/lot derived statuses, and lot progress writes remain strictly anchored to `live`.
+- [x] The Schedule page provides a scenario switcher bar (`Live` vs. scenarios, plus Create / Rename / Delete controls gated by server action flags) and an unmistakable non-live banner while working in a scenario so planners never confuse a sandbox with `live`.
+
+### Slice 2 — Scenario Diff & Atomic Publish
+
+- [ ] Planners and Viewers can inspect a server-computed diff comparing any scenario against `live`, returning KPI deltas (scheduled/unscheduled lot counts, late order count, conflict count), every placement delta (`Added`, `Removed`, `Moved` with old/new machine and start/end times), any publish blockers (e.g., unresolved R1–R8 conflicts or started/completed `live` lot mismatches), and a fingerprint of the current `live` schedule state.
+- [ ] Planners can atomically publish a scenario to `live` by submitting the reviewed `live` fingerprint: under row locks, the server rejects with `409 Conflict` if `live` changed since the diff was reviewed, rejects with `422` if the scenario has unresolved R1–R8 conflicts or attempts to alter a started/completed `live` lot, and otherwise replaces all unstarted `live` placements atomically while preserving started/completed `live` placements (with an option to delete or keep the scenario after publish).
+- [ ] Concurrent publish, placement, lot-progress, calendar-edit, and order-cancellation requests serialize safely under row locks; a deterministic-seed concurrency/chaos test verifies that `live` never persists partial publishes or R1–R8 violations.
+- [ ] The Schedule UI provides a Scenario Diff & Publish review panel showing KPI deltas, per-lot changes, publish blockers with links to affected lots, stale-diff refresh prompts on `409`, and a guarded Publish action that switches back to refreshed `live` on success.
+
+### Slice 3 — Drag-and-Drop Gantt Placement & Move
+
+- [ ] Planners can drag unstarted placement bars horizontally (rescheduling start time) and vertically (reassigning machines) directly on the timeline—and drag unscheduled lots from the unscheduled-lots queue onto a machine row—in both `live` and scenario versions; Viewers and started/completed lots are non-draggable.
+- [ ] Dragging snaps to 15-minute plant-local increments, uses pointer capture with smooth edge auto-scrolling across the scrollable timeline viewport, supports `Escape`/cancel cleanly, and preserves full keyboard and drawer-form placement/move accessibility as an equivalent path.
+- [ ] Dropping commits through the existing placement write endpoint with full server validation (R1–R8); rejected drops revert cleanly to the prior state and surface the server's structured `422` violations (including earliest allowed start for R4) without resetting timeline scroll position.
+
+### Slice 4 — Live Constraint Preview During Drag
+
+- [ ] Add a read-only placement-preview endpoint (`POST /versions/{versionId}/lots/{lotId}/placement/preview`) that evaluates a candidate `(resourceId, plannedStart)` through `TireScheduler.Engine` without writing, returning the exact calendar/DST-aware `plannedEnd` and all R1–R8 rule violations.
+- [ ] While dragging a lot, the timeline renders instant client-side spatial guides from loaded schedule data: visually distinguishing R1-eligible vs. ineligible machine rows, drawing the R4 earliest-allowed-start boundary line for the dragged lot, and snapping a ghost bar to the pointer's target row and 15-minute slot.
+- [ ] As the pointer pauses or moves across candidate slots (debounced, cancelling stale in-flight requests), the timeline queries the preview endpoint to size the ghost bar to its exact server-computed `plannedEnd` and display live valid/invalid styling with concise violation feedback (R1–R4, R6, R8) before drop.

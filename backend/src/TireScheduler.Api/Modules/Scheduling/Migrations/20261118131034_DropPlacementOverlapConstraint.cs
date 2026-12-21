@@ -10,7 +10,7 @@ namespace TireScheduler.Api.Modules.Scheduling.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // Hand-written step (DEC-43): recomputed planned ends may overlap, and FindConflicts
+            // Hand-written step: recomputed planned ends may overlap, and FindConflicts
             // lists them instead; R2 across requests is kept by the resource row lock. btree_gist
             // stays installed, because an extension belongs to the whole database.
             migrationBuilder.Sql(

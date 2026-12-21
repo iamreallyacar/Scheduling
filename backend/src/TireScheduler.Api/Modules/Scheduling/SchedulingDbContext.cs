@@ -1,10 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using TireScheduler.Api.Database;
 
 namespace TireScheduler.Api.Modules.Scheduling;
 
 internal sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> options) : DbContext(options)
 {
     public const string Schema = "scheduling";
+    public const string ScheduleVersionNameIndex = "UX_ScheduleVersions_Name";
 
     public DbSet<Unavailability> Unavailabilities => Set<Unavailability>();
 
@@ -32,6 +34,7 @@ internal sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> 
         modelBuilder.Entity<ScheduleVersion>(version =>
         {
             version.Property(v => v.Name).HasMaxLength(ScheduleVersion.NameMaxLength);
+            version.HasUniqueIndexWithoutRegardToCase(v => v.Name, ScheduleVersionNameIndex);
             version.HasIndex(v => v.IsLive).IsUnique().HasFilter("\"IsLive\"");
         });
 

@@ -31,9 +31,9 @@ internal sealed class HolidayRegister(MasterDataDbContext context, RequestTransa
     public async Task DeleteAsync(int id, CancellationToken cancellationToken)
     {
         await using OpenTransaction transaction = await requestTransaction.BeginAsync(context, cancellationToken);
+        await workingTimeChange.LockEveryResourceAsync(cancellationToken);
         Holiday holiday = await context.Holidays.FirstOrDefaultAsync(holiday => holiday.Id == id, cancellationToken)
             ?? throw ApiProblemException.NotFound("This holiday");
-        await workingTimeChange.LockEveryResourceAsync(cancellationToken);
         context.Holidays.Remove(holiday);
         await context.SaveChangesAsync(cancellationToken);
         await workingTimeChange.RecomputePlannedEndsAsync(cancellationToken);

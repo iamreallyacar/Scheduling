@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TireScheduler.Api.Errors;
 using TireScheduler.Api.Security;
 using static TireScheduler.Api.Tests.TestData.MasterDataTestData;
+using static TireScheduler.Api.Tests.TestData.SchedulingTestData;
 
 namespace TireScheduler.Api.Tests.MasterData;
 
@@ -203,6 +204,22 @@ public sealed class PlantCalendarTests(SchedulerApiFixture api) : IClassFixture<
         await ProblemAssert.HasProblemAsync(shifts, HttpStatusCode.Forbidden, ProblemCodes.AuthForbidden);
         await ProblemAssert.HasProblemAsync(addHoliday, HttpStatusCode.Forbidden, ProblemCodes.AuthForbidden);
         await ProblemAssert.HasProblemAsync(deleteHoliday, HttpStatusCode.Forbidden, ProblemCodes.AuthForbidden);
+    }
+
+    [Fact]
+    public async Task Concurrent_holiday_deletes_return_no_content_and_not_found()
+    {
+        await CreatePlantAsync(api.Factory, "HOL-CONC");
+        using ApiSession admin1 = await api.Factory.SignInAsRoleAsync(UserRole.Admin);
+        using ApiSession admin2 = await api.Factory.SignInAsRoleAsync(UserRole.Admin);
+        int holidayId = await CreateHolidayAsync(admin1, "2033-05-01", "Labour Day");
+
+        HttpResponseMessage[] responses = await Task.WhenAll(
+            admin1.DeleteAsync($"{HolidaysPath}/{holidayId}"),
+            admin2.DeleteAsync($"{HolidaysPath}/{holidayId}"));
+
+        HttpStatusCode[] statuses = responses.Select(response => response.StatusCode).Order().ToArray();
+        Assert.Equal([HttpStatusCode.NoContent, HttpStatusCode.NotFound], statuses);
     }
 
     private static async Task<JsonElement> ReadCalendarAsync(ApiSession session) =>

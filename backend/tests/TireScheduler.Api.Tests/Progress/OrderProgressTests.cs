@@ -75,6 +75,28 @@ public sealed class OrderProgressTests : IAsyncDisposable
         Assert.Equal((10, 20, 50), ProgressValues(await planner.GetJsonAsync(OrderPath(orderId))));
     }
 
+    [Fact]
+    public async Task Large_completed_quantity_does_not_overflow_progress_percentage()
+    {
+        TestPlant plant = await CreatePlantAsync(api.Factory, "OVF");
+        using ApiSession admin = await api.Factory.SignInAsRoleAsync(UserRole.Admin);
+        int productId = await CreateProductAsync(admin, "OVF-1");
+        await SaveRoutingAsync(
+            admin,
+            productId,
+            [Stage(1, plant.BuildingTypeId, setupMinutes: 0, cycleMinutes: 1, unitsPerCycle: 100_000)],
+            []);
+        using ApiSession planner = await api.Factory.SignInAsRoleAsync(UserRole.Planner);
+        const int largeQuantity = 25_000_000;
+        JsonElement order = await CreateOrderAsync(planner, NewOrder("SO-OVF", productId, quantity: largeQuantity));
+        int orderId = order.GetProperty("id").GetInt32();
+        int lotId = LotIds(order)[0];
+        await PlaceLotAsync(planner, lotId, plant.Builder1, Berlin(16, 8));
+        await RecordProgressAsync(planner, lotId, Berlin(16, 8), Berlin(16, 10));
+
+        Assert.Equal((largeQuantity, largeQuantity, 100), ProgressValues(await planner.GetJsonAsync(OrderPath(orderId))));
+    }
+
     private static (int CompletedQuantity, int TotalQuantity, int PercentComplete) ProgressValues(JsonElement order)
     {
         JsonElement progress = order.GetProperty("progress");

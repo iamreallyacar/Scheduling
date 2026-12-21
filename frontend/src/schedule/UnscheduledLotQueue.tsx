@@ -1,12 +1,19 @@
 import { Link } from 'react-router';
 import type { LotPredecessorResponse } from '../api/generated';
+import { SCHEDULE_VERSION } from '../api/scheduleVersion';
 import { QueryResult } from '../forms/QueryResult';
 import type { PlacementTarget } from './placementTarget';
 import { useUnscheduledLots } from './scheduleQueries';
 
 /** The lots that wait for placement, in the order the API returns them. */
-export function UnscheduledLotQueue({ onPlace }: { onPlace: ((target: PlacementTarget) => void) | null }) {
-  const unscheduledLots = useUnscheduledLots();
+export function UnscheduledLotQueue({
+  versionId = SCHEDULE_VERSION,
+  onPlace,
+}: {
+  versionId?: string;
+  onPlace: ((target: PlacementTarget) => void) | null;
+}) {
+  const unscheduledLots = useUnscheduledLots(versionId);
   return (
     <QueryResult query={unscheduledLots}>
       {(lots) => (
