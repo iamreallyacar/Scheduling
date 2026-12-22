@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { computeAutoScrollDelta, estimateGhostEndUtc, pointerXToInstantMs, snapUtcToPlantQuarterHour, type DragItem } from './timelineDrag';
+import {
+  computeAutoScrollDelta,
+  computeEarliestAllowedStartUtc,
+  estimateGhostEndUtc,
+  pointerXToInstantMs,
+  snapUtcToPlantQuarterHour,
+  type DragItem,
+} from './timelineDrag';
 
 describe('snapUtcToPlantQuarterHour', () => {
   it('snaps to the nearest 15-minute plant-local increment', () => {
@@ -50,6 +57,8 @@ describe('estimateGhostEndUtc', () => {
       placementId: 10,
       label: 'ORD-1/L1',
       durationMinutes: 60,
+      resourceTypeId: 1,
+      earliestAllowedStartUtc: null,
       originalResourceId: 2,
       originalPlannedStart: '2026-05-04T08:00:00.000Z',
       originalPlannedEnd: '2026-05-04T10:30:00.000Z',
@@ -62,10 +71,33 @@ describe('estimateGhostEndUtc', () => {
       placementId: null,
       label: 'ORD-2/L1',
       durationMinutes: 90,
+      resourceTypeId: 1,
+      earliestAllowedStartUtc: null,
       originalResourceId: null,
       originalPlannedStart: null,
       originalPlannedEnd: null,
     };
     expect(estimateGhostEndUtc('2026-05-04T09:00:00.000Z', unscheduledItem)).toBe('2026-05-04T10:30:00.000Z');
+  });
+});
+
+describe('computeEarliestAllowedStartUtc', () => {
+  it('computes max(predecessor.plannedEnd + minLagMinutes) across placed predecessors of the same order', () => {
+    const placements = [
+      { orderId: 1, sequenceNo: 1, plannedEnd: '2026-05-04T08:00:00.000Z' },
+      { orderId: 1, sequenceNo: 2, plannedEnd: '2026-05-04T09:30:00.000Z' },
+      { orderId: 2, sequenceNo: 1, plannedEnd: '2026-05-04T15:00:00.000Z' },
+    ];
+    expect(
+      computeEarliestAllowedStartUtc(
+        1,
+        [
+          { sequenceNo: 1, minLagMinutes: 120 },
+          { sequenceNo: 2, minLagMinutes: 15 },
+        ],
+        placements,
+      ),
+    ).toBe('2026-05-04T10:00:00.000Z');
+    expect(computeEarliestAllowedStartUtc(1, [], placements)).toBeNull();
   });
 });

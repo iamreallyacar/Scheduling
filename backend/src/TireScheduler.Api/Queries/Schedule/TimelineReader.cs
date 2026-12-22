@@ -87,6 +87,8 @@ internal sealed class TimelineReader(
             ? placementsOfTheirLots
             : await placements.PlacementsOfLotsAsync(ScheduleVersionAlias.Live, [.. placementsInRange.Select(placement => placement.LotId)], cancellationToken);
         IReadOnlyDictionary<int, LotActuals> actualsOfTheirLots = await progress.ActualsOfLotsAsync(lotIdsOfTheirOrders, cancellationToken);
+        IReadOnlyList<OrderSchedulingFacts> schedulingFacts = await orders.ListSchedulingFactsOfLotsAsync([.. placementsInRange.Select(placement => placement.LotId)], cancellationToken);
+        Dictionary<int, DateTimeOffset?> earliestAllowedStartByLot = ComputeEarliestAllowedStarts(schedulingFacts, placementsOfTheirLots);
         DateTimeOffset now = clock.GetUtcNow();
         Dictionary<int, bool> isLateByOrder = ordersInRange.ToDictionary(
             order => order.Id,
@@ -115,8 +117,43 @@ internal sealed class TimelineReader(
                     OrderIsLate = isLateByOrder[lotContext.Order.Id],
                     SequenceNo = lotContext.Operation.SequenceNo,
                     ResourceType = lotContext.Operation.ResourceType,
+                    EarliestAllowedStart = earliestAllowedStartByLot.GetValueOrDefault(lotContext.Lot.Id),
                 });
             }),
         ];
+    }
+
+    private static Dictionary<int, DateTimeOffset?> ComputeEarliestAllowedStarts(
+        IReadOnlyList<OrderSchedulingFacts> ordersFacts,
+        IReadOnlyDictionary<int, PlacementValues> placementsByLotId)
+    {
+        Dictionary<int, DateTimeOffset?> result = [];
+        foreach (OrderSchedulingFacts order in ordersFacts)
+        {
+            ILookup<int, int> lotsByOperation = order.Lots.ToLookup(lot => lot.OperationId, lot => lot.Id);
+            ILookup<int, SchedulingDependencyFacts> predecessorsBySuccessorOp = order.Dependencies.ToLookup(dep => dep.SuccessorOperationId);
+            foreach (SchedulingLotFacts lot in order.Lots)
+            {
+                DateTimeOffset? earliest = null;
+                foreach (SchedulingDependencyFacts dep in predecessorsBySuccessorOp[lot.OperationId])
+                {
+                    foreach (int predLotId in lotsByOperation[dep.PredecessorOperationId])
+                    {
+                        if (placementsByLotId.TryGetValue(predLotId, out PlacementValues? predPlacement))
+                        {
+                            DateTimeOffset candidate = predPlacement.PlannedEnd.AddMinutes(dep.MinLagMinutes);
+                            if (earliest is null || candidate > earliest)
+                            {
+                                earliest = candidate;
+                            }
+                        }
+                    }
+                }
+
+                result[lot.Id] = earliest;
+            }
+        }
+
+        return result;
     }
 }

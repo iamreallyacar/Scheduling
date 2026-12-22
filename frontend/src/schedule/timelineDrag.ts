@@ -15,9 +15,37 @@ export interface DragItem {
   placementId: number | null;
   label: string;
   durationMinutes: number;
+  resourceTypeId: number;
+  earliestAllowedStartUtc: string | null;
   originalResourceId: number | null;
   originalPlannedStart: string | null;
   originalPlannedEnd: string | null;
+}
+
+/**
+ * Computes the R4 earliest-allowed-start UTC ISO string for an unscheduled lot from its
+ * predecessors and the currently loaded timeline placements.
+ */
+export function computeEarliestAllowedStartUtc(
+  orderId: number,
+  predecessors: readonly { sequenceNo: number; minLagMinutes: number }[],
+  placements: readonly { orderId: number; sequenceNo: number; plannedEnd: string }[],
+): string | null {
+  if (predecessors.length === 0) {
+    return null;
+  }
+  let maxMs: number | null = null;
+  for (const pred of predecessors) {
+    for (const placement of placements) {
+      if (placement.orderId === orderId && placement.sequenceNo === pred.sequenceNo) {
+        const candidateMs = Date.parse(placement.plannedEnd) + pred.minLagMinutes * MINUTE_MS;
+        if (maxMs === null || candidateMs > maxMs) {
+          maxMs = candidateMs;
+        }
+      }
+    }
+  }
+  return maxMs === null ? null : new Date(maxMs).toISOString();
 }
 
 /**

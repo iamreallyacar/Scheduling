@@ -5,6 +5,7 @@ import { placeLot } from '../api/generated/endpoints.gen';
 import { problemOf } from '../api/problem';
 import { SCHEDULE_VERSION } from '../api/scheduleVersion';
 import { useSignedInUser } from '../auth/signedInUser';
+import { formatPlantTime } from '../calendar/plantClock';
 import { usePlantTimeZone } from '../calendar/plantTimeZone';
 import { ConflictList } from './ConflictList';
 import { PlacementForm } from './PlacementForm';
@@ -12,8 +13,11 @@ import type { PlacementTarget } from './placementTarget';
 import { ScenarioSwitcherBar } from './ScenarioSwitcherBar';
 import { useScheduleVersions } from './scheduleQueries';
 import { ScheduleTimeline } from './ScheduleTimeline';
+import { barsOf } from './timelineBars';
+import { computeEarliestAllowedStartUtc } from './timelineDrag';
 import { addDays, DAYS_SHOWN, firstDayHolding, isPlantDate, plantToday, type TimelineZoom } from './timelineRange';
 import { UnscheduledLotQueue } from './UnscheduledLotQueue';
+import { useDragPreview } from './useDragPreview';
 import { useNow } from './useNow';
 import { useTimelineDrag } from './useTimelineDrag';
 import { useTimelineView } from './useTimelineView';
@@ -169,6 +173,8 @@ function ScheduleContent({ versionId, nowMs, firstDay, zoom, ...rangeActions }: 
     },
   });
 
+  const { preview: dragPreview } = useDragPreview(versionId, activeDrag);
+
   const dropProblem = problemOf(dropMutation.error);
   const dropError = dropProblem !== null && failedDropLabel !== null ? { label: failedDropLabel, problem: dropProblem } : null;
 
@@ -203,6 +209,7 @@ function ScheduleContent({ versionId, nowMs, firstDay, zoom, ...rangeActions }: 
         onMove={openForm}
         viewportRef={viewportRef}
         activeDrag={activeDrag}
+        dragPreview={dragPreview}
         onStartPlacementDrag={
           canPlan
             ? (event, placement, resourceId, grabOffsetMs) => {
@@ -214,6 +221,8 @@ function ScheduleContent({ versionId, nowMs, firstDay, zoom, ...rangeActions }: 
                     placementId: placement.placementId,
                     label: `${placement.orderNo}/L${String(placement.lotNo)}`,
                     durationMinutes: placement.durationMinutes,
+                    resourceTypeId: placement.resourceType.id,
+                    earliestAllowedStartUtc: placement.earliestAllowedStart ?? null,
                     originalResourceId: resourceId,
                     originalPlannedStart: placement.plannedStart,
                     originalPlannedEnd: placement.plannedEnd,
@@ -234,6 +243,34 @@ function ScheduleContent({ versionId, nowMs, firstDay, zoom, ...rangeActions }: 
       {activeDrag !== null && activeDrag.targetResourceId === null && (
         <div className="drag-cursor-badge" aria-hidden="true" style={{ left: activeDrag.clientX + 12, top: activeDrag.clientY + 12 }}>
           {activeDrag.item.label}
+        </div>
+      )}
+      {activeDrag?.targetResourceId != null && activeDrag.snappedStartUtc !== null && (
+        <div
+          className={`drag-preview-tooltip${dragPreview !== null ? (dragPreview.isValid ? ' drag-preview-tooltip-valid' : ' drag-preview-tooltip-invalid') : ''}`}
+          role="status"
+          aria-live="polite"
+          style={{ left: activeDrag.clientX + 14, top: activeDrag.clientY + 14 }}
+        >
+          <div className="drag-preview-tooltip-header">
+            <strong>{activeDrag.item.label}</strong>
+            <span>
+              {formatPlantTime(activeDrag.snappedStartUtc, timeZone)}
+              {dragPreview?.plannedEnd != null ? ` → ${formatPlantTime(dragPreview.plannedEnd, timeZone)}` : ''}
+            </span>
+          </div>
+          {dragPreview !== null &&
+            (dragPreview.isValid ? (
+              <p className="drag-preview-status-valid">Valid slot</p>
+            ) : (
+              <ul className="drag-preview-violations">
+                {dragPreview.violations.map((violation, index) => (
+                  <li key={`${violation.rule}-${violation.code}-${String(index)}`}>
+                    <strong>{violation.rule}:</strong> {violation.detail}
+                  </li>
+                ))}
+              </ul>
+            ))}
         </div>
       )}
       <div className="schedule-lower">
@@ -259,12 +296,15 @@ function ScheduleContent({ versionId, nowMs, firstDay, zoom, ...rangeActions }: 
               onStartDrag={
                 canPlan
                   ? (event, lot) => {
+                      const loadedPlacements = timelineView.timeline.data !== undefined ? barsOf(timelineView.timeline.data).map((bar) => bar.placement) : [];
                       beginDrag(event, {
                         source: 'unscheduled',
                         lotId: lot.id,
                         placementId: null,
                         label: `${lot.orderNo}/L${String(lot.lotNo)}`,
                         durationMinutes: lot.durationMinutes,
+                        resourceTypeId: lot.resourceType.id,
+                        earliestAllowedStartUtc: computeEarliestAllowedStartUtc(lot.orderId, lot.predecessors, loadedPlacements),
                         originalResourceId: null,
                         originalPlannedStart: null,
                         originalPlannedEnd: null,

@@ -651,9 +651,110 @@
   box-shadow: var(--shadow-sm);
 }
 
+.timeline-bar-ghost-valid {
+  border-color: var(--status-success-text, #15803d);
+  background: rgba(22, 163, 74, 0.18);
+  color: var(--status-success-text, #14532d);
+}
+
+.timeline-bar-ghost-invalid {
+  border-color: var(--danger);
+  background: rgba(220, 38, 38, 0.18);
+  color: var(--danger);
+}
+
+.timeline-row-eligible th,
+.timeline-row-eligible td {
+  background: rgba(37, 99, 235, 0.025);
+}
+
+.timeline-row-ineligible {
+  opacity: 0.45;
+}
+
+.timeline-row-ineligible .timeline-lane {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(148, 163, 184, 0.08),
+    rgba(148, 163, 184, 0.08) 6px,
+    transparent 6px,
+    transparent 12px
+  );
+}
+
+.timeline-r4-boundary {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 2px dashed var(--status-warning-text, #b45309);
+  pointer-events: none;
+}
+
+.timeline-r4-header::after {
+  content: 'R4';
+  position: absolute;
+  top: 0;
+  left: 3px;
+  padding: 0 0.25rem;
+  border-radius: 2px;
+  background: var(--status-warning-bg, #fef3c7);
+  color: var(--status-warning-text, #b45309);
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
 .timeline-row-drop-target .timeline-lane {
   background: rgba(37, 99, 235, 0.06);
   box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.25);
+}
+
+.drag-preview-tooltip {
+  position: fixed;
+  z-index: 55;
+  pointer-events: none;
+  max-width: 22rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  box-shadow: var(--shadow-md);
+}
+
+.drag-preview-tooltip-valid {
+  border-color: var(--status-success-text, #15803d);
+}
+
+.drag-preview-tooltip-invalid {
+  border-color: var(--danger);
+}
+
+.drag-preview-tooltip-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+}
+
+.drag-preview-status-valid {
+  margin: 0.25rem 0 0;
+  color: var(--status-success-text, #15803d);
+  font-weight: 600;
+}
+
+.drag-preview-violations {
+  margin: 0.3rem 0 0;
+  padding-left: 1rem;
+  color: var(--danger);
+}
+
+.drag-preview-violations li + li {
+  margin-top: 0.15rem;
 }
 
 .unscheduled-row-draggable {

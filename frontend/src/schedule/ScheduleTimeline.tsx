@@ -1,5 +1,5 @@
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
-import type { TimelinePlacementResponse, TimelineResponse } from '../api/generated';
+import type { PlacementPreviewResponse, TimelinePlacementResponse, TimelineResponse } from '../api/generated';
 import type { ApiProblem, RuleViolation } from '../api/problem';
 import { QueryResult } from '../forms/QueryResult';
 import { LotPopover } from './LotPopover';
@@ -31,6 +31,7 @@ interface ScheduleTimelineProps {
   onZoom: (zoom: TimelineZoom) => void;
   viewportRef?: RefObject<HTMLDivElement | null>;
   activeDrag?: ActiveDragState | null;
+  dragPreview?: PlacementPreviewResponse | null;
   onStartPlacementDrag?: ((event: ReactPointerEvent<HTMLElement>, placement: TimelinePlacementResponse, resourceId: number, grabOffsetMs: number) => void) | null;
   consumeSuppressClick?: () => boolean;
   dropError?: DropError | null;
@@ -44,6 +45,7 @@ export function ScheduleTimeline({
   onMove,
   viewportRef,
   activeDrag = null,
+  dragPreview = null,
   onStartPlacementDrag = null,
   consumeSuppressClick,
   dropError = null,
@@ -133,6 +135,7 @@ export function ScheduleTimeline({
                 onSelect={view.setSelectedPlacementId}
                 viewportRef={viewportRef}
                 activeDrag={activeDrag}
+                dragPreview={dragPreview}
                 onStartPlacementDrag={onStartPlacementDrag}
                 consumeSuppressClick={consumeSuppressClick}
               />

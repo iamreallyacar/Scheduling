@@ -290,4 +290,125 @@ describe('Timeline drag-and-drop', () => {
     const row = (await screen.findByText('SO-2001')).closest('tr');
     expect(row).toHaveAttribute('data-draggable', 'false');
   });
+
+  it('shows R1 row eligibility, R4 boundary line, and live debounced preview feedback during drag', async () => {
+    const curing = { id: 2, name: 'Curing press' };
+    const timelineWithTypes: TimelineResponse = {
+      ...timelineSample,
+      resourceTypes: [
+        ...timelineSample.resourceTypes,
+        {
+          id: 2,
+          name: 'Curing press',
+          resources: [
+            {
+              id: 20,
+              name: 'Press 1',
+              isActive: true,
+              status: 'Idle',
+              workingPeriods: [{ start: '2026-05-04T00:00:00Z', end: '2026-05-05T00:00:00Z' }],
+              unavailabilities: [],
+              placements: [],
+            },
+          ],
+        },
+      ],
+    };
+    const dependentLot: UnscheduledLotResponse = {
+      ...unscheduledLot,
+      id: 602,
+      orderId: 1,
+      orderNo: 'SO-1001',
+      sequenceNo: 2,
+      resourceType: curing,
+      predecessors: [{ sequenceNo: 1, resourceType: building, minLagMinutes: 60 }],
+    };
+
+    stubApi({
+      'GET /api/v1/me': () => ({ status: 200, body: plannerUser }),
+      'GET /api/v1/versions': () => ({
+        status: 200,
+        body: [{ id: 1, name: 'Live', isLive: true, actions: { canRename: false, canDelete: false, canPublish: false } }],
+      }),
+      'GET /api/v1/versions/live/timeline': () => ({ status: 200, body: timelineWithTypes }),
+      'GET /api/v1/versions/live/conflicts': () => ({ status: 200, body: [] }),
+      'GET /api/v1/versions/live/unscheduled-lots': () => ({ status: 200, body: [dependentLot] }),
+      'POST /api/v1/versions/live/lots/602/placement/preview': (request) => {
+        const body = request.body as { resourceId: number; plannedStart: string };
+        if (body.resourceId === 10) {
+          return {
+            status: 200,
+            body: {
+              lotId: 602,
+              resourceId: 10,
+              plannedStart: body.plannedStart,
+              plannedEnd: '2026-05-04T13:30:00Z',
+              isValid: false,
+              violations: [
+                {
+                  rule: 'R1',
+                  code: 'rule.R1.resource_type',
+                  conflict: { type: 'resource', id: 10 },
+                  detail: "This machine is not of the type the lot's stage needs.",
+                  earliestAllowedStart: null,
+                },
+              ],
+            },
+          };
+        }
+        return {
+          status: 200,
+          body: {
+            lotId: 602,
+            resourceId: 20,
+            plannedStart: body.plannedStart,
+            plannedEnd: '2026-05-04T15:30:00Z',
+            isValid: true,
+            violations: [],
+          },
+        };
+      },
+    });
+
+    renderApp('/schedule?from=2026-05-04&zoom=day');
+    const queueRow = (await screen.findByText('SO-1001')).closest('tr');
+    if (queueRow === null) {
+      throw new Error('Expected unscheduled lot row.');
+    }
+    stubTimelineGeometry();
+    const pressLane = document.querySelector<HTMLElement>('.timeline-lane[data-resource-id="20"]');
+    if (pressLane !== null) {
+      pressLane.getBoundingClientRect = () => ({ left: 0, top: 140, right: 960, bottom: 180, width: 960, height: 40, x: 0, y: 140, toJSON: () => ({}) });
+    }
+
+    // Start dragging curing lot over ineligible Builder 1 row (resource 10).
+    fireEvent.pointerDown(queueRow, { pointerId: 9, button: 0, clientX: 50, clientY: 220 });
+    fireEvent.pointerMove(window, { pointerId: 9, clientX: 480, clientY: 70 });
+
+    // Instant client-side spatial guides: R1 row eligibility and R4 boundary line.
+    const builderRow = document.querySelector<HTMLElement>('.timeline-lane[data-resource-id="10"]')?.closest('tr');
+    const pressRow = document.querySelector<HTMLElement>('.timeline-lane[data-resource-id="20"]')?.closest('tr');
+    expect(builderRow).toHaveAttribute('data-drag-eligible', 'false');
+    expect(pressRow).toHaveAttribute('data-drag-eligible', 'true');
+    expect(screen.getByRole('separator', { name: 'Earliest allowed start (R4)' })).toBeInTheDocument();
+
+    // Debounced live preview returns R1 invalid feedback before drop.
+    await waitFor(() => {
+      const ghost = document.querySelector<HTMLElement>('.timeline-bar-ghost');
+      expect(ghost).toHaveAttribute('data-preview-status', 'invalid');
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('R1:');
+
+    // Move to eligible Press 1 row (resource 20) -> live preview turns valid.
+    fireEvent.pointerMove(window, { pointerId: 9, clientX: 560, clientY: 160 });
+    await waitFor(() => {
+      const ghost = document.querySelector<HTMLElement>('.timeline-bar-ghost');
+      expect(ghost).toHaveAttribute('data-preview-status', 'valid');
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('Valid slot');
+
+    // Escape cancels drag cleanly.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(document.querySelector('.timeline-bar-ghost')).toBeNull();
+  });
 });

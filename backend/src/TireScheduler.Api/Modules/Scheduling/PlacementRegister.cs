@@ -63,6 +63,42 @@ internal sealed class PlacementRegister(
         return LotPlacementResponse.From(placement);
     }
 
+    // Evaluates a candidate placement through the engine without locking or writing.
+    public async Task<PlacementPreviewResponse> PreviewAsync(string versionPath, int lotId, LotPlacementRequest request, CancellationToken cancellationToken)
+    {
+        int resourceId = request.ResourceId.Validated();
+        DateTimeOffset plannedStart = request.PlannedStart.Validated().ToUniversalTime();
+        if (WholeMinuteTime.ErrorOf(plannedStart, "start") is { } startError)
+        {
+            throw ApiProblemException.ValidationFailed("plannedStart", startError);
+        }
+
+        int versionId = await versions.ResolveAsync(versionPath, cancellationToken);
+        int orderId = await orders.FindOrderIdOfLotAsync(lotId, cancellationToken) ?? throw LotNotFound();
+        OrderSchedulingFacts? order = await orders.FindSchedulingFactsAsync(orderId, cancellationToken);
+        if (order is null || order.Lots.All(lot => lot.Id != lotId))
+        {
+            throw LotNotFound();
+        }
+
+        ScheduleSnapshot snapshot = await snapshots.ForOrderOnResourceAsync(versionId, order, resourceId, cancellationToken);
+        if (snapshot.Resources.All(resource => resource.Id != resourceId))
+        {
+            throw ApiProblemException.ValidationFailed("resourceId", "This machine does not exist.");
+        }
+
+        PlacementCheck check = PlacementRules.Validate(snapshot, new PlacementRequest(lotId, resourceId, plannedStart));
+        return new PlacementPreviewResponse
+        {
+            LotId = lotId,
+            ResourceId = resourceId,
+            PlannedStart = plannedStart,
+            PlannedEnd = check.PlannedEnd,
+            IsValid = check.IsAccepted,
+            Violations = [.. check.Violations.Select(RuleViolationProblems.ToResponse)],
+        };
+    }
+
     // Saves a whole-order proposal only while it is what the engine proposes from the same
     // start. The search may use any resource of the order's lot types, so all of them are
     // locked, in ascending id order as WorkingTimeChange does, and then the order, as a placement does.

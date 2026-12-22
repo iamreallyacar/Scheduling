@@ -84,4 +84,6 @@ public sealed record TimelinePlacementResponse
     public required int SequenceNo { get; init; }
 
     public required NamedReference ResourceType { get; init; }
+
+    public DateTimeOffset? EarliestAllowedStart { get; init; }
 }

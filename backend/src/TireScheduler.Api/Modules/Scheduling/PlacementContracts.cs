@@ -33,6 +33,22 @@ public sealed record LotPlacementResponse
     };
 }
 
+// A read-only placement check: nothing is saved. Times in UTC.
+public sealed record PlacementPreviewResponse
+{
+    public required int LotId { get; init; }
+
+    public required int ResourceId { get; init; }
+
+    public required DateTimeOffset PlannedStart { get; init; }
+
+    public required DateTimeOffset? PlannedEnd { get; init; }
+
+    public required bool IsValid { get; init; }
+
+    public required IReadOnlyList<RuleViolationResponse> Violations { get; init; }
+}
+
 // A suggestion: nothing is saved. Times in UTC.
 public sealed record EarliestSlotResponse
 {

@@ -13,6 +13,10 @@ internal static class PlacementEndpoints
                 TypedResults.Ok(await register.PlaceAsync(versionId, lotId, request, cancellationToken)))
             .WithName("PlaceLot")
             .RequireAuthorization(AccessPolicies.Plan);
+        placement.MapPost("/preview", async (string versionId, int lotId, LotPlacementRequest request, PlacementRegister register, CancellationToken cancellationToken) =>
+                TypedResults.Ok(await register.PreviewAsync(versionId, lotId, request, cancellationToken)))
+            .WithName("PreviewLotPlacement")
+            .RequireAuthorization(AccessPolicies.Read);
         placement.MapDelete("/", async (string versionId, int lotId, PlacementRegister register, CancellationToken cancellationToken) =>
             {
                 await register.RemoveAsync(versionId, lotId, cancellationToken);

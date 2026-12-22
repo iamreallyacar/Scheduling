@@ -1,5 +1,5 @@
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
-import type { TimelinePlacementResponse, TimelineResourceResponse, TimelineResponse } from '../api/generated';
+import type { PlacementPreviewResponse, TimelinePlacementResponse, TimelineResourceResponse, TimelineResponse } from '../api/generated';
 import { DISPLAY_LOCALE, formatPlantTime, plantLocalToUtc } from '../calendar/plantClock';
 import { usePlantTimeZone } from '../calendar/plantTimeZone';
 import { MachineStatusPill } from '../machines/MachineStatusPill';
@@ -32,6 +32,8 @@ interface TimelineChartProps {
   viewportRef?: RefObject<HTMLDivElement | null> | undefined;
   /** Active drag state when the planner is dragging a placement or unscheduled lot. */
   activeDrag?: ActiveDragState | null | undefined;
+  /** Server-evaluated preview for the current drag target slot, when available. */
+  dragPreview?: PlacementPreviewResponse | null | undefined;
   /** Starts dragging an unstarted placement bar; null for Viewers or read-only previews. */
   onStartPlacementDrag?: ((event: ReactPointerEvent<HTMLElement>, placement: TimelinePlacementResponse, resourceId: number, grabOffsetMs: number) => void) | null | undefined;
   /** Suppresses the click event immediately following a completed drag. */
@@ -59,12 +61,19 @@ export function TimelineChart({
   proposedBars = [],
   viewportRef,
   activeDrag = null,
+  dragPreview = null,
   onStartPlacementDrag = null,
   consumeSuppressClick,
 }: TimelineChartProps) {
   const timeZone = usePlantTimeZone();
   const range: ShownRange = { startMs: Date.parse(timeline.start), endMs: Date.parse(timeline.end) };
   const nowIsShown = range.startMs <= nowMs && nowMs < range.endMs;
+  const r4BoundaryUtc =
+    activeDrag?.item.earliestAllowedStartUtc ??
+    dragPreview?.violations.find((violation) => violation.rule === 'R4' && violation.earliestAllowedStart !== null)?.earliestAllowedStart ??
+    null;
+  const r4BoundaryMs = r4BoundaryUtc !== null ? Date.parse(r4BoundaryUtc) : null;
+  const r4IsShown = r4BoundaryMs !== null && range.startMs <= r4BoundaryMs && r4BoundaryMs < range.endMs;
 
   return (
     <div ref={viewportRef} className={activeDrag !== null ? 'timeline-viewport timeline-viewport-dragging' : 'timeline-viewport'}>
@@ -81,6 +90,14 @@ export function TimelineChart({
                 </span>
               ))}
               {nowIsShown && <div role="separator" aria-label="Now" className="timeline-now" style={{ left: spanStyle(range, nowMs, range.endMs).left }} />}
+              {r4IsShown && (
+                <div
+                  role="separator"
+                  aria-label="Earliest allowed start (R4)"
+                  className="timeline-r4-boundary timeline-r4-header"
+                  style={{ left: spanStyle(range, r4BoundaryMs, range.endMs).left }}
+                />
+              )}
             </div>
           </th>
         </tr>
@@ -96,13 +113,16 @@ export function TimelineChart({
             <MachineRow
               key={resource.id}
               resource={resource}
+              resourceTypeId={resourceType.id}
               range={range}
               nowLineMs={nowIsShown ? nowMs : null}
+              r4BoundaryMs={r4IsShown ? r4BoundaryMs : null}
               conflictedPlacementIds={conflictedPlacementIds}
               selectedPlacementId={selectedPlacementId}
               onSelect={onSelect}
               proposedBars={proposedBars.filter((bar) => bar.resourceId === resource.id)}
               activeDrag={activeDrag}
+              dragPreview={dragPreview}
               onStartPlacementDrag={onStartPlacementDrag}
               consumeSuppressClick={consumeSuppressClick}
             />
@@ -116,42 +136,67 @@ export function TimelineChart({
 
 interface MachineRowProps {
   resource: TimelineResourceResponse;
+  resourceTypeId: number;
   range: ShownRange;
   nowLineMs: number | null;
+  r4BoundaryMs: number | null;
   conflictedPlacementIds: ReadonlySet<number>;
   selectedPlacementId: number | null;
   onSelect: ((placementId: number) => void) | null;
   proposedBars: readonly ProposedTimelineBar[];
   activeDrag: ActiveDragState | null;
+  dragPreview: PlacementPreviewResponse | null;
   onStartPlacementDrag: ((event: ReactPointerEvent<HTMLElement>, placement: TimelinePlacementResponse, resourceId: number, grabOffsetMs: number) => void) | null;
   consumeSuppressClick: (() => boolean) | undefined;
 }
 
 function MachineRow({
   resource,
+  resourceTypeId,
   range,
   nowLineMs,
+  r4BoundaryMs,
   conflictedPlacementIds,
   selectedPlacementId,
   onSelect,
   proposedBars,
   activeDrag,
+  dragPreview,
   onStartPlacementDrag,
   consumeSuppressClick,
 }: MachineRowProps) {
   const timeZone = usePlantTimeZone();
-  const isDropTarget = activeDrag !== null && activeDrag.targetResourceId === resource.id;
+  const isDragging = activeDrag !== null;
+  const isEligibleRow = isDragging && resourceTypeId === activeDrag.item.resourceTypeId && resource.isActive;
+  const isDropTarget = isDragging && activeDrag.targetResourceId === resource.id;
+  const matchedPreview =
+    isDropTarget &&
+    dragPreview !== null &&
+    dragPreview.lotId === activeDrag.item.lotId &&
+    dragPreview.resourceId === resource.id &&
+    dragPreview.plannedStart === activeDrag.snappedStartUtc
+      ? dragPreview
+      : null;
+  const ghostEndUtc = matchedPreview?.plannedEnd ?? activeDrag?.ghostEndUtc ?? null;
   const ghostBar =
-    isDropTarget && activeDrag.snappedStartUtc !== null && activeDrag.ghostEndUtc !== null
+    isDropTarget && activeDrag.snappedStartUtc !== null && ghostEndUtc !== null
       ? {
           label: `${activeDrag.item.label} · ${formatPlantTime(activeDrag.snappedStartUtc, timeZone)}`,
           startMs: Date.parse(activeDrag.snappedStartUtc),
-          endMs: Date.parse(activeDrag.ghostEndUtc),
+          endMs: Date.parse(ghostEndUtc),
+          status: matchedPreview === null ? 'pending' : matchedPreview.isValid ? 'valid' : 'invalid',
         }
       : null;
 
+  const rowClassName = [
+    isDropTarget ? 'timeline-row-drop-target' : null,
+    isDragging ? (isEligibleRow ? 'timeline-row-eligible' : 'timeline-row-ineligible') : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <tr className={isDropTarget ? 'timeline-row-drop-target' : undefined}>
+    <tr className={rowClassName || undefined} data-drag-eligible={isDragging ? (isEligibleRow ? 'true' : 'false') : undefined}>
       <th scope="row">{resource.isActive ? resource.name : `${resource.name} (inactive)`}</th>
       <td>
         <MachineStatusPill status={resource.status} />
@@ -173,6 +218,9 @@ function MachineRow({
             </div>
           ))}
           {nowLineMs !== null && <div aria-hidden="true" className="timeline-now" style={{ left: spanStyle(range, nowLineMs, range.endMs).left }} />}
+          {r4BoundaryMs !== null && (
+            <div aria-hidden="true" className="timeline-r4-boundary" style={{ left: spanStyle(range, r4BoundaryMs, range.endMs).left }} />
+          )}
           {resource.placements.map((placement) => {
             const isConflicted = conflictedPlacementIds.has(placement.placementId);
             const isDraggable = onStartPlacementDrag !== null && placement.actions.canChangePlacement;
@@ -240,7 +288,12 @@ function MachineRow({
             );
           })}
           {ghostBar !== null && (
-            <span className="timeline-bar timeline-bar-ghost" aria-hidden="true" style={spanStyle(range, ghostBar.startMs, ghostBar.endMs)}>
+            <span
+              className={`timeline-bar timeline-bar-ghost${ghostBar.status === 'valid' ? ' timeline-bar-ghost-valid' : ghostBar.status === 'invalid' ? ' timeline-bar-ghost-invalid' : ''}`}
+              data-preview-status={ghostBar.status}
+              aria-hidden="true"
+              style={spanStyle(range, ghostBar.startMs, ghostBar.endMs)}
+            >
               {ghostBar.label}
             </span>
           )}

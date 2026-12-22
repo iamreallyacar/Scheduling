@@ -278,6 +278,15 @@ export type PlacementDeltaSideResponse = {
     plannedEnd: string;
 };
 
+export type PlacementPreviewResponse = {
+    lotId: number;
+    resourceId: number;
+    plannedStart: string;
+    plannedEnd: null | string;
+    isValid: boolean;
+    violations: Array<RuleViolationResponse>;
+};
+
 export type ProductReference = {
     id: number;
     code: string;
@@ -484,6 +493,7 @@ export type TimelinePlacementResponse = {
     orderIsLate: boolean;
     sequenceNo: number;
     resourceType: NamedReference;
+    earliestAllowedStart?: null | string;
 };
 
 export type TimelineResourceResponse = {
@@ -1309,6 +1319,25 @@ export type PlaceLotResponses = {
 };
 
 export type PlaceLotResponse = PlaceLotResponses[keyof PlaceLotResponses];
+
+export type PreviewLotPlacementData = {
+    body: LotPlacementRequest;
+    path: {
+        versionId: string;
+        lotId: number;
+    };
+    query?: never;
+    url: '/api/v1/versions/{versionId}/lots/{lotId}/placement/preview';
+};
+
+export type PreviewLotPlacementResponses = {
+    /**
+     * OK
+     */
+    200: PlacementPreviewResponse;
+};
+
+export type PreviewLotPlacementResponse = PreviewLotPlacementResponses[keyof PreviewLotPlacementResponses];
 
 export type GetEarliestSlotData = {
     body?: never;

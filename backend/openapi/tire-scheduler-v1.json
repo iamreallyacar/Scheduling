@@ -1368,6 +1368,55 @@
         }
       }
     },
+    "/api/v1/versions/{versionId}/lots/{lotId}/placement/preview": {
+      "post": {
+        "tags": [
+          "Schedule"
+        ],
+        "operationId": "PreviewLotPlacement",
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LotPlacementRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacementPreviewResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/versions/{versionId}/lots/{lotId}/earliest-slot": {
       "get": {
         "tags": [
@@ -2872,6 +2921,47 @@
           }
         }
       },
+      "PlacementPreviewResponse": {
+        "required": [
+          "lotId",
+          "resourceId",
+          "plannedStart",
+          "plannedEnd",
+          "isValid",
+          "violations"
+        ],
+        "type": "object",
+        "properties": {
+          "lotId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resourceId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "plannedStart": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "plannedEnd": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "isValid": {
+            "type": "boolean"
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleViolationResponse"
+            }
+          }
+        }
+      },
       "ProductReference": {
         "required": [
           "id",
@@ -3714,6 +3804,13 @@
           },
           "resourceType": {
             "$ref": "#/components/schemas/NamedReference"
+          },
+          "earliestAllowedStart": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

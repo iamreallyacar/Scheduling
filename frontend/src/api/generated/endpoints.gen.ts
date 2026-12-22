@@ -131,6 +131,9 @@ export const placeLot = (versionId: Api.PlaceLotData['path']['versionId'], lotId
 export const removeLotPlacement = (versionId: Api.RemoveLotPlacementData['path']['versionId'], lotId: Api.RemoveLotPlacementData['path']['lotId']) =>
   requestApi<Api.RemoveLotPlacementResponse>('DELETE', { url: '/api/v1/versions/{versionId}/lots/{lotId}/placement', path: { versionId, lotId } } satisfies Api.RemoveLotPlacementData);
 
+export const previewLotPlacement = (versionId: Api.PreviewLotPlacementData['path']['versionId'], lotId: Api.PreviewLotPlacementData['path']['lotId'], body: Api.PreviewLotPlacementData['body']) =>
+  requestApi<Api.PreviewLotPlacementResponse>('POST', { url: '/api/v1/versions/{versionId}/lots/{lotId}/placement/preview', path: { versionId, lotId }, body } satisfies Api.PreviewLotPlacementData);
+
 export const getEarliestSlot = (versionId: Api.GetEarliestSlotData['path']['versionId'], lotId: Api.GetEarliestSlotData['path']['lotId'], query: NonNullable<Api.GetEarliestSlotData['query']>) =>
   requestApi<Api.GetEarliestSlotResponse>('GET', { url: '/api/v1/versions/{versionId}/lots/{lotId}/earliest-slot', path: { versionId, lotId }, query } satisfies Api.GetEarliestSlotData);
 
