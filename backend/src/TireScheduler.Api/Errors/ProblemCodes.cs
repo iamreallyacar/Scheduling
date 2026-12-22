@@ -22,6 +22,8 @@ public static class ProblemCodes
     public const string SlotNone = "slot.none";
     public const string ProposalStale = "proposal.stale";
     public const string LiveVersionProtected = "version.live_protected";
+    public const string PublishStale = "version.publish_stale";
+    public const string PublishBlocked = "version.publish_blocked";
     public const string ProgressNotPlaced = "progress.not_placed";
     public const string ServerError = "server.error";
 }

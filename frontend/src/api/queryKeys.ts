@@ -18,6 +18,7 @@ export const queryKeys = {
   orderPage: (query: OrderListQuery) => ['orders', 'page', query],
   order: (orderId: number) => ['orders', orderId],
   scheduleVersions: ['versions'],
+  scenarioDiff: (versionId: string) => ['versions', versionId, 'diff'],
   unscheduledLots: (versionId: string) => ['versions', versionId, 'unscheduled-lots'],
   conflictedPlacements: (versionId: string) => ['versions', versionId, 'conflicts'],
   timeline: (versionId: string, range: { from: string; to: string }) => ['versions', versionId, 'timeline', range],

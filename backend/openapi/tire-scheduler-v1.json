@@ -1219,6 +1219,76 @@
         }
       }
     },
+    "/api/v1/versions/{versionId}/diff": {
+      "get": {
+        "tags": [
+          "Schedule"
+        ],
+        "operationId": "GetScheduleVersionDiff",
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioDiffResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/versions/{versionId}/publish": {
+      "post": {
+        "tags": [
+          "Schedule"
+        ],
+        "operationId": "PublishScheduleVersion",
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishScheduleVersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishScheduleVersionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/versions/{versionId}/lots/{lotId}/placement": {
       "put": {
         "tags": [
@@ -2715,6 +2785,93 @@
           }
         }
       },
+      "PlacementDeltaKind": {
+        "enum": [
+          "Added",
+          "Removed",
+          "Moved"
+        ]
+      },
+      "PlacementDeltaResponse": {
+        "required": [
+          "kind",
+          "lotId",
+          "lotNo",
+          "orderId",
+          "orderNo",
+          "sequenceNo",
+          "resourceType"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/PlacementDeltaKind"
+          },
+          "lotId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lotNo": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "orderId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "sequenceNo": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resourceType": {
+            "$ref": "#/components/schemas/NamedReference"
+          },
+          "livePlacement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlacementDeltaSideResponse"
+              }
+            ]
+          },
+          "scenarioPlacement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlacementDeltaSideResponse"
+              }
+            ]
+          }
+        }
+      },
+      "PlacementDeltaSideResponse": {
+        "required": [
+          "resource",
+          "plannedStart",
+          "plannedEnd"
+        ],
+        "type": "object",
+        "properties": {
+          "resource": {
+            "$ref": "#/components/schemas/NamedReference"
+          },
+          "plannedStart": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "plannedEnd": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ProductReference": {
         "required": [
           "id",
@@ -2861,6 +3018,124 @@
               "string"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "PublishBlockerKind": {
+        "enum": [
+          "Conflict",
+          "StartedLotMismatch"
+        ]
+      },
+      "PublishBlockerResponse": {
+        "required": [
+          "kind",
+          "lotId",
+          "lotNo",
+          "orderId",
+          "orderNo",
+          "sequenceNo",
+          "rule",
+          "code",
+          "detail"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/PublishBlockerKind"
+          },
+          "lotId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lotNo": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "orderId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "sequenceNo": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NamedReference"
+              }
+            ]
+          },
+          "rule": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "PublishScheduleVersionRequest": {
+        "required": [
+          "liveFingerprint"
+        ],
+        "type": "object",
+        "properties": {
+          "liveFingerprint": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          },
+          "deleteScenarioAfterPublish": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PublishScheduleVersionResponse": {
+        "required": [
+          "publishedVersionId",
+          "publishedVersionName",
+          "scenarioDeleted",
+          "addedCount",
+          "removedCount",
+          "movedCount",
+          "newLiveFingerprint"
+        ],
+        "type": "object",
+        "properties": {
+          "publishedVersionId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "publishedVersionName": {
+            "type": "string"
+          },
+          "scenarioDeleted": {
+            "type": "boolean"
+          },
+          "addedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "removedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "movedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "newLiveFingerprint": {
+            "type": "string"
           }
         }
       },
@@ -3200,6 +3475,115 @@
               "string"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "ScenarioDiffKpisResponse": {
+        "required": [
+          "liveScheduledLots",
+          "scenarioScheduledLots",
+          "scheduledLotsDelta",
+          "liveUnscheduledLots",
+          "scenarioUnscheduledLots",
+          "unscheduledLotsDelta",
+          "liveLateOrders",
+          "scenarioLateOrders",
+          "lateOrdersDelta",
+          "liveConflicts",
+          "scenarioConflicts",
+          "conflictsDelta"
+        ],
+        "type": "object",
+        "properties": {
+          "liveScheduledLots": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "scenarioScheduledLots": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "scheduledLotsDelta": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "liveUnscheduledLots": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "scenarioUnscheduledLots": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unscheduledLotsDelta": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "liveLateOrders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "scenarioLateOrders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lateOrdersDelta": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "liveConflicts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "scenarioConflicts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "conflictsDelta": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ScenarioDiffResponse": {
+        "required": [
+          "versionId",
+          "versionName",
+          "liveFingerprint",
+          "kpis",
+          "deltas",
+          "blockers",
+          "canPublish"
+        ],
+        "type": "object",
+        "properties": {
+          "versionId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "versionName": {
+            "type": "string"
+          },
+          "liveFingerprint": {
+            "type": "string"
+          },
+          "kpis": {
+            "$ref": "#/components/schemas/ScenarioDiffKpisResponse"
+          },
+          "deltas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlacementDeltaResponse"
+            }
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishBlockerResponse"
+            }
+          },
+          "canPublish": {
+            "type": "boolean"
           }
         }
       },

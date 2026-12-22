@@ -29,5 +29,13 @@ internal static class ScheduleVersionEndpoints
             })
             .WithName("DeleteScheduleVersion")
             .RequireAuthorization(AccessPolicies.Plan);
+        versions.MapGet("/{versionId}/diff", async (string versionId, ScenarioDiffPublishService diffPublish, CancellationToken cancellationToken) =>
+                TypedResults.Ok(await diffPublish.GetDiffAsync(versionId, cancellationToken)))
+            .WithName("GetScheduleVersionDiff")
+            .RequireAuthorization(AccessPolicies.Read);
+        versions.MapPost("/{versionId}/publish", async (string versionId, PublishScheduleVersionRequest request, ScenarioDiffPublishService diffPublish, CancellationToken cancellationToken) =>
+                TypedResults.Ok(await diffPublish.PublishAsync(versionId, request, cancellationToken)))
+            .WithName("PublishScheduleVersion")
+            .RequireAuthorization(AccessPolicies.Plan);
     }
 }

@@ -258,6 +258,26 @@ export type OrderSummaryResponse = {
     isLate: boolean;
 };
 
+export type PlacementDeltaKind = 'Added' | 'Removed' | 'Moved';
+
+export type PlacementDeltaResponse = {
+    kind: PlacementDeltaKind;
+    lotId: number;
+    lotNo: number;
+    orderId: number;
+    orderNo: string;
+    sequenceNo: number;
+    resourceType: NamedReference;
+    livePlacement?: null | PlacementDeltaSideResponse;
+    scenarioPlacement?: null | PlacementDeltaSideResponse;
+};
+
+export type PlacementDeltaSideResponse = {
+    resource: NamedReference;
+    plannedStart: string;
+    plannedEnd: string;
+};
+
 export type ProductReference = {
     id: number;
     code: string;
@@ -292,6 +312,36 @@ export type ProposedPlacementRequest = {
     lotId: null | number;
     resourceId: null | number;
     plannedStart: null | string;
+};
+
+export type PublishBlockerKind = 'Conflict' | 'StartedLotMismatch';
+
+export type PublishBlockerResponse = {
+    kind: PublishBlockerKind;
+    lotId: number;
+    lotNo: number;
+    orderId: number;
+    orderNo: string;
+    sequenceNo: number;
+    resource?: null | NamedReference;
+    rule: string;
+    code: string;
+    detail: string;
+};
+
+export type PublishScheduleVersionRequest = {
+    liveFingerprint: string;
+    deleteScenarioAfterPublish?: boolean;
+};
+
+export type PublishScheduleVersionResponse = {
+    publishedVersionId: number;
+    publishedVersionName: string;
+    scenarioDeleted: boolean;
+    addedCount: number;
+    removedCount: number;
+    movedCount: number;
+    newLiveFingerprint: string;
 };
 
 export type RenameScheduleVersionRequest = {
@@ -374,6 +424,31 @@ export type RuleViolationResponse = {
     conflict: ConflictResponse;
     detail: string;
     earliestAllowedStart: null | string;
+};
+
+export type ScenarioDiffKpisResponse = {
+    liveScheduledLots: number;
+    scenarioScheduledLots: number;
+    scheduledLotsDelta: number;
+    liveUnscheduledLots: number;
+    scenarioUnscheduledLots: number;
+    unscheduledLotsDelta: number;
+    liveLateOrders: number;
+    scenarioLateOrders: number;
+    lateOrdersDelta: number;
+    liveConflicts: number;
+    scenarioConflicts: number;
+    conflictsDelta: number;
+};
+
+export type ScenarioDiffResponse = {
+    versionId: number;
+    versionName: string;
+    liveFingerprint: string;
+    kpis: ScenarioDiffKpisResponse;
+    deltas: Array<PlacementDeltaResponse>;
+    blockers: Array<PublishBlockerResponse>;
+    canPublish: boolean;
 };
 
 export type ScheduleVersionActionsResponse = {
@@ -1160,6 +1235,42 @@ export type RenameScheduleVersionResponses = {
 };
 
 export type RenameScheduleVersionResponse = RenameScheduleVersionResponses[keyof RenameScheduleVersionResponses];
+
+export type GetScheduleVersionDiffData = {
+    body?: never;
+    path: {
+        versionId: string;
+    };
+    query?: never;
+    url: '/api/v1/versions/{versionId}/diff';
+};
+
+export type GetScheduleVersionDiffResponses = {
+    /**
+     * OK
+     */
+    200: ScenarioDiffResponse;
+};
+
+export type GetScheduleVersionDiffResponse = GetScheduleVersionDiffResponses[keyof GetScheduleVersionDiffResponses];
+
+export type PublishScheduleVersionData = {
+    body: PublishScheduleVersionRequest;
+    path: {
+        versionId: string;
+    };
+    query?: never;
+    url: '/api/v1/versions/{versionId}/publish';
+};
+
+export type PublishScheduleVersionResponses = {
+    /**
+     * OK
+     */
+    200: PublishScheduleVersionResponse;
+};
+
+export type PublishScheduleVersionResponse2 = PublishScheduleVersionResponses[keyof PublishScheduleVersionResponses];
 
 export type RemoveLotPlacementData = {
     body?: never;

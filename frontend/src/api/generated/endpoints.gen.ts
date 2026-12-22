@@ -119,6 +119,12 @@ export const renameScheduleVersion = (versionId: Api.RenameScheduleVersionData['
 export const deleteScheduleVersion = (versionId: Api.DeleteScheduleVersionData['path']['versionId']) =>
   requestApi<Api.DeleteScheduleVersionResponse>('DELETE', { url: '/api/v1/versions/{versionId}', path: { versionId } } satisfies Api.DeleteScheduleVersionData);
 
+export const getScheduleVersionDiff = (versionId: Api.GetScheduleVersionDiffData['path']['versionId']) =>
+  requestApi<Api.GetScheduleVersionDiffResponse>('GET', { url: '/api/v1/versions/{versionId}/diff', path: { versionId } } satisfies Api.GetScheduleVersionDiffData);
+
+export const publishScheduleVersion = (versionId: Api.PublishScheduleVersionData['path']['versionId'], body: Api.PublishScheduleVersionData['body']) =>
+  requestApi<Api.PublishScheduleVersionResponse>('POST', { url: '/api/v1/versions/{versionId}/publish', path: { versionId }, body } satisfies Api.PublishScheduleVersionData);
+
 export const placeLot = (versionId: Api.PlaceLotData['path']['versionId'], lotId: Api.PlaceLotData['path']['lotId'], body: Api.PlaceLotData['body']) =>
   requestApi<Api.PlaceLotResponse>('PUT', { url: '/api/v1/versions/{versionId}/lots/{lotId}/placement', path: { versionId, lotId }, body } satisfies Api.PlaceLotData);
 

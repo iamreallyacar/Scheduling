@@ -6,6 +6,7 @@ import { problemOf } from '../api/problem';
 import { SCHEDULE_VERSION } from '../api/scheduleVersion';
 import { useSignedInUser } from '../auth/signedInUser';
 import { ProblemSummary } from '../forms/ProblemSummary';
+import { ScenarioDiffPanel } from './ScenarioDiffPanel';
 
 interface ScenarioSwitcherBarProps {
   versions: readonly ScheduleVersionResponse[];
@@ -14,7 +15,7 @@ interface ScenarioSwitcherBarProps {
   onSelectVersion: (versionId: string) => void;
 }
 
-type ScenarioFormMode = 'none' | 'create' | 'rename' | 'delete';
+type ScenarioFormMode = 'none' | 'create' | 'rename' | 'delete' | 'diff';
 
 export function ScenarioSwitcherBar({ versions, selectedVersionId, selectedVersion, onSelectVersion }: ScenarioSwitcherBarProps) {
   const { canPlan } = useSignedInUser();
@@ -127,17 +128,42 @@ export function ScenarioSwitcherBar({ versions, selectedVersionId, selectedVersi
             <strong>Scenario sandbox: {selectedVersion.name}</strong>
             <span>Changes here do not affect the live schedule.</span>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              resetMutations();
-              setMode('none');
-              onSelectVersion(SCHEDULE_VERSION);
-            }}
-          >
-            Switch to Live
-          </button>
+          <div className="scenario-banner-actions">
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                resetMutations();
+                setMode(mode === 'diff' ? 'none' : 'diff');
+              }}
+            >
+              {canPlan ? 'Review diff & publish' : 'Review diff'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                resetMutations();
+                setMode('none');
+                onSelectVersion(SCHEDULE_VERSION);
+              }}
+            >
+              Switch to Live
+            </button>
+          </div>
         </div>
+      )}
+
+      {mode === 'diff' && selectedVersion !== undefined && !selectedVersion.isLive && (
+        <ScenarioDiffPanel
+          versionId={selectedVersionId}
+          onClose={() => {
+            setMode('none');
+          }}
+          onPublished={() => {
+            setMode('none');
+            onSelectVersion(SCHEDULE_VERSION);
+          }}
+        />
       )}
 
       {mode === 'create' && (

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { GetEarliestSlotData, ProposeOrderAsapData } from '../api/generated';
 import {
   getEarliestSlot,
+  getScheduleVersionDiff,
   getTimeline,
   listConflictedPlacements,
   listScheduleVersions,
@@ -13,6 +14,16 @@ import { SCHEDULE_VERSION } from '../api/scheduleVersion';
 
 export function useScheduleVersions() {
   return useQuery({ queryKey: queryKeys.scheduleVersions, queryFn: () => listScheduleVersions() });
+}
+
+export function useScenarioDiff(versionId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.scenarioDiff(versionId),
+    queryFn: () => getScheduleVersionDiff(versionId),
+    enabled,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+  });
 }
 
 export function useUnscheduledLots(versionId: string = SCHEDULE_VERSION) {
