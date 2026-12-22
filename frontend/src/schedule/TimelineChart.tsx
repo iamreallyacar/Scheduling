@@ -1,9 +1,11 @@
-import type { TimelineResourceResponse, TimelineResponse } from '../api/generated';
+import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
+import type { TimelinePlacementResponse, TimelineResourceResponse, TimelineResponse } from '../api/generated';
 import { DISPLAY_LOCALE, formatPlantTime, plantLocalToUtc } from '../calendar/plantClock';
 import { usePlantTimeZone } from '../calendar/plantTimeZone';
 import { MachineStatusPill } from '../machines/MachineStatusPill';
 import { UNAVAILABILITY_KIND_LABELS } from '../machines/machineValues';
 import { addDays, DAYS_SHOWN, type TimelineZoom } from './timelineRange';
+import type { ActiveDragState } from './useTimelineDrag';
 
 /** A placement that is not stored yet, drawn apart from the stored ones. */
 export interface ProposedTimelineBar {
@@ -26,6 +28,14 @@ interface TimelineChartProps {
   onSelect: ((placementId: number) => void) | null;
   /** Drawn on the machine rows they name; the schedule page has none. */
   proposedBars?: readonly ProposedTimelineBar[];
+  /** Optional ref to the scrollable viewport for drag-and-drop hit-testing and edge auto-scrolling. */
+  viewportRef?: RefObject<HTMLDivElement | null> | undefined;
+  /** Active drag state when the planner is dragging a placement or unscheduled lot. */
+  activeDrag?: ActiveDragState | null | undefined;
+  /** Starts dragging an unstarted placement bar; null for Viewers or read-only previews. */
+  onStartPlacementDrag?: ((event: ReactPointerEvent<HTMLElement>, placement: TimelinePlacementResponse, resourceId: number, grabOffsetMs: number) => void) | null | undefined;
+  /** Suppresses the click event immediately following a completed drag. */
+  consumeSuppressClick?: (() => boolean) | undefined;
 }
 
 interface ShownRange {
@@ -38,13 +48,26 @@ const HOURS_BETWEEN_DAY_TICKS = 6;
 // Read-only timeline: what the API returns, drawn on the shown range. The
 // chart decides no rule and filters nothing; it draws every machine and bar it is given, so
 // the caller decides what is shown.
-export function TimelineChart({ timeline, firstDay, zoom, nowMs, conflictedPlacementIds, selectedPlacementId, onSelect, proposedBars = [] }: TimelineChartProps) {
+export function TimelineChart({
+  timeline,
+  firstDay,
+  zoom,
+  nowMs,
+  conflictedPlacementIds,
+  selectedPlacementId,
+  onSelect,
+  proposedBars = [],
+  viewportRef,
+  activeDrag = null,
+  onStartPlacementDrag = null,
+  consumeSuppressClick,
+}: TimelineChartProps) {
   const timeZone = usePlantTimeZone();
   const range: ShownRange = { startMs: Date.parse(timeline.start), endMs: Date.parse(timeline.end) };
   const nowIsShown = range.startMs <= nowMs && nowMs < range.endMs;
 
   return (
-    <div className="timeline-viewport">
+    <div ref={viewportRef} className={activeDrag !== null ? 'timeline-viewport timeline-viewport-dragging' : 'timeline-viewport'}>
       <table aria-label="Timeline" className="timeline" data-zoom={zoom}>
       <thead>
         <tr>
@@ -79,6 +102,9 @@ export function TimelineChart({ timeline, firstDay, zoom, nowMs, conflictedPlace
               selectedPlacementId={selectedPlacementId}
               onSelect={onSelect}
               proposedBars={proposedBars.filter((bar) => bar.resourceId === resource.id)}
+              activeDrag={activeDrag}
+              onStartPlacementDrag={onStartPlacementDrag}
+              consumeSuppressClick={consumeSuppressClick}
             />
           ))}
         </tbody>
@@ -96,18 +122,42 @@ interface MachineRowProps {
   selectedPlacementId: number | null;
   onSelect: ((placementId: number) => void) | null;
   proposedBars: readonly ProposedTimelineBar[];
+  activeDrag: ActiveDragState | null;
+  onStartPlacementDrag: ((event: ReactPointerEvent<HTMLElement>, placement: TimelinePlacementResponse, resourceId: number, grabOffsetMs: number) => void) | null;
+  consumeSuppressClick: (() => boolean) | undefined;
 }
 
-function MachineRow({ resource, range, nowLineMs, conflictedPlacementIds, selectedPlacementId, onSelect, proposedBars }: MachineRowProps) {
+function MachineRow({
+  resource,
+  range,
+  nowLineMs,
+  conflictedPlacementIds,
+  selectedPlacementId,
+  onSelect,
+  proposedBars,
+  activeDrag,
+  onStartPlacementDrag,
+  consumeSuppressClick,
+}: MachineRowProps) {
   const timeZone = usePlantTimeZone();
+  const isDropTarget = activeDrag !== null && activeDrag.targetResourceId === resource.id;
+  const ghostBar =
+    isDropTarget && activeDrag.snappedStartUtc !== null && activeDrag.ghostEndUtc !== null
+      ? {
+          label: `${activeDrag.item.label} · ${formatPlantTime(activeDrag.snappedStartUtc, timeZone)}`,
+          startMs: Date.parse(activeDrag.snappedStartUtc),
+          endMs: Date.parse(activeDrag.ghostEndUtc),
+        }
+      : null;
+
   return (
-    <tr>
+    <tr className={isDropTarget ? 'timeline-row-drop-target' : undefined}>
       <th scope="row">{resource.isActive ? resource.name : `${resource.name} (inactive)`}</th>
       <td>
         <MachineStatusPill status={resource.status} />
       </td>
       <td className="timeline-lane-cell">
-        <div className="timeline-lane">
+        <div className="timeline-lane" data-resource-id={resource.id}>
           {nonWorkingSpans(resource, range).map(([startMs, endMs]) => (
             <div key={startMs} title="Non-working time" className="timeline-off" style={spanStyle(range, startMs, endMs)} />
           ))}
@@ -125,8 +175,18 @@ function MachineRow({ resource, range, nowLineMs, conflictedPlacementIds, select
           {nowLineMs !== null && <div aria-hidden="true" className="timeline-now" style={{ left: spanStyle(range, nowLineMs, range.endMs).left }} />}
           {resource.placements.map((placement) => {
             const isConflicted = conflictedPlacementIds.has(placement.placementId);
+            const isDraggable = onStartPlacementDrag !== null && placement.actions.canChangePlacement;
+            const isBeingDragged = activeDrag?.item.source === 'placement' && activeDrag.item.placementId === placement.placementId;
+            const barClassNames = [
+              'timeline-bar',
+              isConflicted ? 'timeline-conflicted' : null,
+              isDraggable ? 'timeline-bar-draggable' : null,
+              isBeingDragged ? 'timeline-bar-dragging' : null,
+            ]
+              .filter(Boolean)
+              .join(' ');
             const barProps = {
-              className: isConflicted ? 'timeline-bar timeline-conflicted' : 'timeline-bar',
+              className: barClassNames,
               style: spanStyle(range, Date.parse(placement.plannedStart), Date.parse(placement.plannedEnd)),
               title: `${formatPlantTime(placement.plannedStart, timeZone)} - ${formatPlantTime(placement.plannedEnd, timeZone)}`,
             };
@@ -150,8 +210,28 @@ function MachineRow({ resource, range, nowLineMs, conflictedPlacementIds, select
                 key={placement.placementId}
                 type="button"
                 {...barProps}
+                data-draggable={isDraggable ? 'true' : 'false'}
                 aria-pressed={placement.placementId === selectedPlacementId}
+                onPointerDown={
+                  isDraggable
+                    ? (event) => {
+                        const laneEl = event.currentTarget.closest<HTMLElement>('.timeline-lane');
+                        let grabOffsetMs = 0;
+                        if (laneEl !== null) {
+                          const laneRect = laneEl.getBoundingClientRect();
+                          if (laneRect.width > 0) {
+                            const pointerMs = range.startMs + ((event.clientX - laneRect.left) / laneRect.width) * (range.endMs - range.startMs);
+                            grabOffsetMs = Math.max(0, pointerMs - Date.parse(placement.plannedStart));
+                          }
+                        }
+                        onStartPlacementDrag(event, placement, resource.id, grabOffsetMs);
+                      }
+                    : undefined
+                }
                 onClick={() => {
+                  if (consumeSuppressClick?.() === true) {
+                    return;
+                  }
                   onSelect(placement.placementId);
                 }}
               >
@@ -159,6 +239,11 @@ function MachineRow({ resource, range, nowLineMs, conflictedPlacementIds, select
               </button>
             );
           })}
+          {ghostBar !== null && (
+            <span className="timeline-bar timeline-bar-ghost" aria-hidden="true" style={spanStyle(range, ghostBar.startMs, ghostBar.endMs)}>
+              {ghostBar.label}
+            </span>
+          )}
           {proposedBars.map((bar) => (
             <span
               key={bar.lotId}

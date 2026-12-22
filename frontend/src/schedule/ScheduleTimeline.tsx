@@ -1,5 +1,6 @@
-import type { TimelineResponse } from '../api/generated';
-import type { RuleViolation } from '../api/problem';
+import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
+import type { TimelinePlacementResponse, TimelineResponse } from '../api/generated';
+import type { ApiProblem, RuleViolation } from '../api/problem';
 import { QueryResult } from '../forms/QueryResult';
 import { LotPopover } from './LotPopover';
 import { placementTargetOf, type PlacementTarget } from './placementTarget';
@@ -7,10 +8,17 @@ import { barsOf } from './timelineBars';
 import { TimelineChart } from './TimelineChart';
 import type { TimelineZoom } from './timelineRange';
 import { TimelineToolbar } from './TimelineToolbar';
+import type { ActiveDragState } from './useTimelineDrag';
 import type { TimelineView } from './useTimelineView';
+import { ViolationList } from './ViolationList';
 
 // A placement the loaded conflict list does not hold breaks no rule.
 const NO_VIOLATIONS: readonly RuleViolation[] = [];
+
+export interface DropError {
+  label: string;
+  problem: ApiProblem;
+}
 
 interface ScheduleTimelineProps {
   view: TimelineView;
@@ -21,10 +29,27 @@ interface ScheduleTimelineProps {
   onToday: () => void;
   onNext: () => void;
   onZoom: (zoom: TimelineZoom) => void;
+  viewportRef?: RefObject<HTMLDivElement | null>;
+  activeDrag?: ActiveDragState | null;
+  onStartPlacementDrag?: ((event: ReactPointerEvent<HTMLElement>, placement: TimelinePlacementResponse, resourceId: number, grabOffsetMs: number) => void) | null;
+  consumeSuppressClick?: () => boolean;
+  dropError?: DropError | null;
+  onDismissDropError?: () => void;
 }
 
 /** The timeline with its toolbar, the conflict marker notice and the popover of the selected bar. */
-export function ScheduleTimeline({ view, nowMs, onMove, ...rangeActions }: ScheduleTimelineProps) {
+export function ScheduleTimeline({
+  view,
+  nowMs,
+  onMove,
+  viewportRef,
+  activeDrag = null,
+  onStartPlacementDrag = null,
+  consumeSuppressClick,
+  dropError = null,
+  onDismissDropError,
+  ...rangeActions
+}: ScheduleTimelineProps) {
   const { firstDay, lastDay, zoom, timeline, conflictedPlacements, selectedPlacementId, resourceTypeId, onlyConflicted, renderConflictLink } = view;
   // Null until the conflict list has loaded: a list that is loading or failed is unknown, not empty.
   const conflictsByPlacement: ReadonlyMap<number, readonly RuleViolation[]> | null =
@@ -57,6 +82,21 @@ export function ScheduleTimeline({ view, nowMs, onMove, ...rangeActions }: Sched
             Loading the conflict markers…
           </p>
         ))}
+      {dropError !== null && (
+        <div className="problem drag-drop-error" role="alert">
+          <div className="drag-drop-error-header">
+            <p>
+              <strong>Could not place {dropError.label}:</strong> {dropError.problem.detail}
+            </p>
+            {onDismissDropError !== undefined && (
+              <button type="button" onClick={onDismissDropError}>
+                Dismiss
+              </button>
+            )}
+          </div>
+          <ViolationList violations={dropError.problem.violations} renderConflictLink={renderConflictLink} />
+        </div>
+      )}
       <QueryResult query={timeline}>
         {(loadedTimeline) => {
           const shownTimeline = timelineShownBy(loadedTimeline, resourceTypeId, onlyConflicted && conflictsByPlacement !== null ? conflictedPlacementIds : null);
@@ -91,6 +131,10 @@ export function ScheduleTimeline({ view, nowMs, onMove, ...rangeActions }: Sched
                 conflictedPlacementIds={conflictedPlacementIds}
                 selectedPlacementId={selectedPlacementId}
                 onSelect={view.setSelectedPlacementId}
+                viewportRef={viewportRef}
+                activeDrag={activeDrag}
+                onStartPlacementDrag={onStartPlacementDrag}
+                consumeSuppressClick={consumeSuppressClick}
               />
             </>
           );

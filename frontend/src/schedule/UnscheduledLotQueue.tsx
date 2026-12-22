@@ -1,5 +1,6 @@
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { Link } from 'react-router';
-import type { LotPredecessorResponse } from '../api/generated';
+import type { LotPredecessorResponse, UnscheduledLotResponse } from '../api/generated';
 import { SCHEDULE_VERSION } from '../api/scheduleVersion';
 import { QueryResult } from '../forms/QueryResult';
 import type { PlacementTarget } from './placementTarget';
@@ -9,9 +10,13 @@ import { useUnscheduledLots } from './scheduleQueries';
 export function UnscheduledLotQueue({
   versionId = SCHEDULE_VERSION,
   onPlace,
+  onStartDrag = null,
+  draggingLotId = null,
 }: {
   versionId?: string;
   onPlace: ((target: PlacementTarget) => void) | null;
+  onStartDrag?: ((event: ReactPointerEvent<HTMLElement>, lot: UnscheduledLotResponse) => void) | null;
+  draggingLotId?: number | null;
 }) {
   const unscheduledLots = useUnscheduledLots(versionId);
   return (
@@ -38,7 +43,25 @@ export function UnscheduledLotQueue({
               </thead>
               <tbody>
                 {lots.map((lot) => (
-                  <tr key={lot.id}>
+                  <tr
+                    key={lot.id}
+                    className={
+                      [onStartDrag !== null ? 'unscheduled-row-draggable' : null, draggingLotId === lot.id ? 'unscheduled-row-dragging' : null]
+                        .filter(Boolean)
+                        .join(' ') || undefined
+                    }
+                    data-draggable={onStartDrag !== null ? 'true' : 'false'}
+                    onPointerDown={
+                      onStartDrag !== null
+                        ? (event) => {
+                            if (event.target instanceof HTMLElement && event.target.closest('a, button') !== null) {
+                              return;
+                            }
+                            onStartDrag(event, lot);
+                          }
+                        : undefined
+                    }
+                  >
                     <td>
                       <Link to={`/orders/${String(lot.orderId)}`}>{lot.orderNo}</Link>
                     </td>

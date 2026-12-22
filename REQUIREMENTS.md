@@ -130,9 +130,9 @@ Adds sandboxed what-if scenario planning (with live diff and atomic publish) and
 
 ### Slice 3 — Drag-and-Drop Gantt Placement & Move
 
-- [ ] Planners can drag unstarted placement bars horizontally (rescheduling start time) and vertically (reassigning machines) directly on the timeline—and drag unscheduled lots from the unscheduled-lots queue onto a machine row—in both `live` and scenario versions; Viewers and started/completed lots are non-draggable.
-- [ ] Dragging snaps to 15-minute plant-local increments, uses pointer capture with smooth edge auto-scrolling across the scrollable timeline viewport, supports `Escape`/cancel cleanly, and preserves full keyboard and drawer-form placement/move accessibility as an equivalent path.
-- [ ] Dropping commits through the existing placement write endpoint with full server validation (R1–R8); rejected drops revert cleanly to the prior state and surface the server's structured `422` violations (including earliest allowed start for R4) without resetting timeline scroll position.
+- [x] Planners can drag unstarted placement bars horizontally (rescheduling start time) and vertically (reassigning machines) directly on the timeline—and drag unscheduled lots from the unscheduled-lots queue onto a machine row—in both `live` and scenario versions; Viewers and started/completed lots are non-draggable.
+- [x] Dragging snaps to 15-minute plant-local increments, uses pointer capture with smooth edge auto-scrolling across the scrollable timeline viewport, supports `Escape`/cancel cleanly, and preserves full keyboard and drawer-form placement/move accessibility as an equivalent path.
+- [x] Dropping commits through the existing placement write endpoint with full server validation (R1–R8); rejected drops revert cleanly to the prior state and surface the server's structured `422` violations (including earliest allowed start for R4) without resetting timeline scroll position.
 
 ### Slice 4 — Live Constraint Preview During Drag
 

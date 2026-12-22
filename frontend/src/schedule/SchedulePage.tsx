@@ -1,5 +1,8 @@
-import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { placeLot } from '../api/generated/endpoints.gen';
+import { problemOf } from '../api/problem';
 import { SCHEDULE_VERSION } from '../api/scheduleVersion';
 import { useSignedInUser } from '../auth/signedInUser';
 import { usePlantTimeZone } from '../calendar/plantTimeZone';
@@ -12,6 +15,7 @@ import { ScheduleTimeline } from './ScheduleTimeline';
 import { addDays, DAYS_SHOWN, firstDayHolding, isPlantDate, plantToday, type TimelineZoom } from './timelineRange';
 import { UnscheduledLotQueue } from './UnscheduledLotQueue';
 import { useNow } from './useNow';
+import { useTimelineDrag } from './useTimelineDrag';
 import { useTimelineView } from './useTimelineView';
 
 // The shown range and selected version live in the address, so they survive opening an order and coming back.
@@ -123,7 +127,10 @@ interface ScheduleContentProps {
 
 function ScheduleContent({ versionId, nowMs, firstDay, zoom, ...rangeActions }: ScheduleContentProps) {
   const { canPlan } = useSignedInUser();
+  const timeZone = usePlantTimeZone();
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const [lotInForm, setLotInForm] = useState<PlacementTarget | null>(null);
+  const [failedDropLabel, setFailedDropLabel] = useState<string | null>(null);
   const timelineView = useTimelineView(
     firstDay,
     zoom,
@@ -133,9 +140,43 @@ function ScheduleContent({ versionId, nowMs, firstDay, zoom, ...rangeActions }: 
     versionId,
   );
   const [queueHidden, setQueueHidden] = useState(false);
+
+  const dropMutation = useMutation({
+    mutationFn: ({ lotId, resourceId, plannedStart }: { lotId: number; resourceId: number; plannedStart: string }) =>
+      placeLot(versionId, lotId, { resourceId, plannedStart }),
+    onSuccess: () => {
+      setFailedDropLabel(null);
+    },
+  });
+
+  const timelineRange =
+    timelineView.timeline.data !== undefined
+      ? { startMs: Date.parse(timelineView.timeline.data.start), endMs: Date.parse(timelineView.timeline.data.end) }
+      : null;
+
+  const { activeDrag, beginDrag, consumeSuppressClick } = useTimelineDrag({
+    enabled: canPlan,
+    timeZone,
+    range: timelineRange,
+    viewportRef,
+    onDragStart: () => {
+      dropMutation.reset();
+      setFailedDropLabel(null);
+    },
+    onDrop: ({ item, resourceId, plannedStart }) => {
+      setFailedDropLabel(item.label);
+      dropMutation.mutate({ lotId: item.lotId, resourceId, plannedStart });
+    },
+  });
+
+  const dropProblem = problemOf(dropMutation.error);
+  const dropError = dropProblem !== null && failedDropLabel !== null ? { label: failedDropLabel, problem: dropProblem } : null;
+
   const openForm = canPlan
     ? (target: PlacementTarget) => {
         timelineView.setSelectedPlacementId(null);
+        dropMutation.reset();
+        setFailedDropLabel(null);
         setLotInForm(target);
       }
     : null;
@@ -156,7 +197,45 @@ function ScheduleContent({ versionId, nowMs, firstDay, zoom, ...rangeActions }: 
           />
         </div>
       )}
-      <ScheduleTimeline view={timelineView} nowMs={nowMs} onMove={openForm} {...rangeActions} />
+      <ScheduleTimeline
+        view={timelineView}
+        nowMs={nowMs}
+        onMove={openForm}
+        viewportRef={viewportRef}
+        activeDrag={activeDrag}
+        onStartPlacementDrag={
+          canPlan
+            ? (event, placement, resourceId, grabOffsetMs) => {
+                beginDrag(
+                  event,
+                  {
+                    source: 'placement',
+                    lotId: placement.lotId,
+                    placementId: placement.placementId,
+                    label: `${placement.orderNo}/L${String(placement.lotNo)}`,
+                    durationMinutes: placement.durationMinutes,
+                    originalResourceId: resourceId,
+                    originalPlannedStart: placement.plannedStart,
+                    originalPlannedEnd: placement.plannedEnd,
+                  },
+                  grabOffsetMs,
+                );
+              }
+            : null
+        }
+        consumeSuppressClick={consumeSuppressClick}
+        dropError={dropError}
+        onDismissDropError={() => {
+          dropMutation.reset();
+          setFailedDropLabel(null);
+        }}
+        {...rangeActions}
+      />
+      {activeDrag !== null && activeDrag.targetResourceId === null && (
+        <div className="drag-cursor-badge" aria-hidden="true" style={{ left: activeDrag.clientX + 12, top: activeDrag.clientY + 12 }}>
+          {activeDrag.item.label}
+        </div>
+      )}
       <div className="schedule-lower">
         <div className="schedule-section">
           <ConflictList versionId={versionId} onMove={openForm} renderConflictLink={timelineView.renderConflictLink} />
@@ -173,7 +252,29 @@ function ScheduleContent({ versionId, nowMs, firstDay, zoom, ...rangeActions }: 
               {queueHidden ? 'Show queue' : 'Hide queue'}
             </button>
           </div>
-          {!queueHidden && <UnscheduledLotQueue versionId={versionId} onPlace={openForm} />}
+          {!queueHidden && (
+            <UnscheduledLotQueue
+              versionId={versionId}
+              onPlace={openForm}
+              onStartDrag={
+                canPlan
+                  ? (event, lot) => {
+                      beginDrag(event, {
+                        source: 'unscheduled',
+                        lotId: lot.id,
+                        placementId: null,
+                        label: `${lot.orderNo}/L${String(lot.lotNo)}`,
+                        durationMinutes: lot.durationMinutes,
+                        originalResourceId: null,
+                        originalPlannedStart: null,
+                        originalPlannedEnd: null,
+                      });
+                    }
+                  : null
+              }
+              draggingLotId={activeDrag?.item.source === 'unscheduled' ? activeDrag.item.lotId : null}
+            />
+          )}
         </div>
       </div>
     </>

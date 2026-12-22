@@ -1,0 +1,93 @@
+import { plantLocalToUtc, utcToPlantLocal } from '../calendar/plantClock';
+
+export const SNAP_MINUTES = 15;
+const MINUTE_MS = 60_000;
+const SNAP_MS = SNAP_MINUTES * MINUTE_MS;
+
+export interface TimelineRangeMs {
+  startMs: number;
+  endMs: number;
+}
+
+export interface DragItem {
+  source: 'placement' | 'unscheduled';
+  lotId: number;
+  placementId: number | null;
+  label: string;
+  durationMinutes: number;
+  originalResourceId: number | null;
+  originalPlannedStart: string | null;
+  originalPlannedEnd: string | null;
+}
+
+/**
+ * Snaps a UTC instant (in epoch ms) to the nearest 15-minute plant-local wall-clock increment
+ * and returns the corresponding UTC ISO string.
+ */
+export function snapUtcToPlantQuarterHour(instantMs: number, timeZone: string): string {
+  const localText = utcToPlantLocal(new Date(instantMs).toISOString(), timeZone);
+  // localText is YYYY-MM-DDTHH:mm; parse as UTC ms to do clean calendar/rollover arithmetic.
+  const wallClockMs = Date.parse(`${localText}:00Z`);
+  const snappedWallClockMs = Math.round(wallClockMs / SNAP_MS) * SNAP_MS;
+  const snappedLocalText = new Date(snappedWallClockMs).toISOString().slice(0, 16);
+  return plantLocalToUtc(snappedLocalText, timeZone);
+}
+
+/**
+ * Maps a pointer's clientX position inside a timeline lane to a UTC epoch ms instant,
+ * accounting for where on the bar the user grabbed it, clamped to the shown range.
+ */
+export function pointerXToInstantMs(
+  clientX: number,
+  laneRect: { left: number; width: number },
+  range: TimelineRangeMs,
+  grabOffsetMs: number,
+): number {
+  if (laneRect.width <= 0) {
+    return range.startMs;
+  }
+  const share = (clientX - laneRect.left) / laneRect.width;
+  const rawMs = range.startMs + share * (range.endMs - range.startMs) - grabOffsetMs;
+  return Math.max(range.startMs, Math.min(rawMs, range.endMs - MINUTE_MS));
+}
+
+/**
+ * Computes a smooth auto-scroll step (in pixels per frame) when the pointer is within
+ * `edgePx` of either end of a scrollable viewport axis.
+ */
+export function computeAutoScrollDelta(
+  pointerPos: number,
+  viewportStart: number,
+  viewportEnd: number,
+  edgePx = 48,
+  maxStepPx = 16,
+): number {
+  if (viewportEnd <= viewportStart || edgePx <= 0) {
+    return 0;
+  }
+  const distFromStart = pointerPos - viewportStart;
+  if (distFromStart < edgePx) {
+    const ratio = Math.min(1, Math.max(0, (edgePx - distFromStart) / edgePx));
+    return -Math.ceil(ratio * maxStepPx);
+  }
+  const distFromEnd = viewportEnd - pointerPos;
+  if (distFromEnd < edgePx) {
+    const ratio = Math.min(1, Math.max(0, (edgePx - distFromEnd) / edgePx));
+    return Math.ceil(ratio * maxStepPx);
+  }
+  return 0;
+}
+
+/**
+ * Estimates a visual end time for the drag ghost bar while dragging (before server preview in v3 Slice 4).
+ */
+export function estimateGhostEndUtc(snappedStartUtc: string, item: DragItem): string {
+  const startMs = Date.parse(snappedStartUtc);
+  if (item.originalPlannedStart !== null && item.originalPlannedEnd !== null) {
+    const originalSpanMs = Date.parse(item.originalPlannedEnd) - Date.parse(item.originalPlannedStart);
+    if (originalSpanMs > 0) {
+      return new Date(startMs + originalSpanMs).toISOString();
+    }
+  }
+  return new Date(startMs + Math.max(15, item.durationMinutes) * MINUTE_MS).toISOString();
+}
