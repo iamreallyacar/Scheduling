@@ -6,6 +6,7 @@ import type { OrderListQuery } from '../orders/orderListQuery';
 // share the first element.
 export const queryKeys = {
   currentUser: ['current-user'],
+  demoStatus: ['demo-status'],
   resourceTypes: ['resource-types'],
   resources: (filter: MachineFilter) => ['resources', filter],
   resource: (resourceId: number) => ['resources', resourceId],
@@ -29,4 +30,8 @@ export const queryKeys = {
 
 export function isCurrentUserQuery(query: Query): boolean {
   return query.queryKey[0] === queryKeys.currentUser[0];
+}
+
+export function isDemoStatusQuery(query: Query): boolean {
+  return query.queryKey[0] === queryKeys.demoStatus[0];
 }

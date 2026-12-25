@@ -85,6 +85,14 @@ export type DashboardResponse = {
 
 export type DayOfWeek = 'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday';
 
+export type DemoStatusResponse = {
+    enabled: boolean;
+    active: boolean;
+    idleTimeoutMinutes: number;
+    maxSessions: number;
+    expiresAt: null | string;
+};
+
 export type EarliestSlotResponse = {
     lotId: number;
     resource: NamedReference;
@@ -561,6 +569,70 @@ export type UpdateResourceRequest = {
 };
 
 export type UserRole = 'Viewer' | 'Planner' | 'Admin';
+
+export type GetDemoStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/demo/status';
+};
+
+export type GetDemoStatusResponses = {
+    /**
+     * OK
+     */
+    200: DemoStatusResponse;
+};
+
+export type GetDemoStatusResponse = GetDemoStatusResponses[keyof GetDemoStatusResponses];
+
+export type StartDemoSessionData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/demo/session';
+};
+
+export type StartDemoSessionResponses = {
+    /**
+     * OK
+     */
+    200: DemoStatusResponse;
+};
+
+export type StartDemoSessionResponse = StartDemoSessionResponses[keyof StartDemoSessionResponses];
+
+export type ResetDemoSessionData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/demo/reset';
+};
+
+export type ResetDemoSessionResponses = {
+    /**
+     * OK
+     */
+    200: DemoStatusResponse;
+};
+
+export type ResetDemoSessionResponse = ResetDemoSessionResponses[keyof ResetDemoSessionResponses];
+
+export type ExitDemoSessionData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/demo/exit';
+};
+
+export type ExitDemoSessionResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type ExitDemoSessionResponse = ExitDemoSessionResponses[keyof ExitDemoSessionResponses];
 
 export type GetAntiforgeryTokenData = {
     body?: never;

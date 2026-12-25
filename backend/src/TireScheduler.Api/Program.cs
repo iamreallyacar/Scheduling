@@ -1,4 +1,5 @@
 using TireScheduler.Api.Database;
+using TireScheduler.Api.Demo;
 using TireScheduler.Api.Errors;
 using TireScheduler.Api.Health;
 using TireScheduler.Api.Modules.Auth;
@@ -19,6 +20,7 @@ builder.Services.AddSchedulerDatabase();
 builder.Services.AddSchedulerHealthChecks();
 builder.Services.AddAccessPolicies();
 builder.Services.AddAntiforgeryProtection();
+builder.Services.AddDemoSandbox();
 
 builder.Services.AddAuthModule();
 builder.Services.AddMasterDataModule();
@@ -36,6 +38,7 @@ app.UseSchedulerErrorHandling();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
+app.UseDemoSandbox();
 app.UseAuthorization();
 app.UseAntiforgeryValidation();
 
@@ -46,6 +49,7 @@ if (app.Environment.IsDevelopment())
 
 app.MapSchedulerHealthEndpoints();
 RouteGroupBuilder api = app.MapGroup("/api/v1").ValidateRequestBodies();
+api.MapDemoEndpoints();
 api.MapAuthEndpoints();
 api.MapMasterDataEndpoints();
 api.MapOrdersEndpoints();

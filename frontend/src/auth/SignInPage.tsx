@@ -5,6 +5,8 @@ import { signIn } from '../api/generated/endpoints.gen';
 import { problemOf } from '../api/problem';
 import { queryKeys } from '../api/queryKeys';
 import { forgetAntiforgeryToken } from '../api/request';
+import { startDemoSession } from '../demo/demoApi';
+import { useDemoStatus } from '../demo/useDemoStatus';
 import { TextField } from '../forms/Fields';
 import { ProblemSummary } from '../forms/ProblemSummary';
 import { returnPathFrom } from './signInLocation';
@@ -14,6 +16,7 @@ export function SignInPage() {
   const queryClient = useQueryClient();
   const location = useLocation();
   const currentUser = useCurrentUser();
+  const demoStatus = useDemoStatus();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
@@ -22,9 +25,21 @@ export function SignInPage() {
     onSuccess: (user) => {
       forgetAntiforgeryToken();
       queryClient.setQueryData(queryKeys.currentUser, user);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.demoStatus });
     },
   });
-  const problem = problemOf(signInMutation.error);
+
+  const enterDemoMutation = useMutation({
+    mutationFn: startDemoSession,
+    meta: { skipsQueryRefresh: true },
+    onSuccess: (status) => {
+      forgetAntiforgeryToken();
+      queryClient.setQueryData(queryKeys.demoStatus, status);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.currentUser });
+    },
+  });
+
+  const problem = problemOf(signInMutation.error ?? enterDemoMutation.error);
 
   if (currentUser.data) {
     return <Navigate to={returnPathFrom(location.state)} replace />;
@@ -47,9 +62,21 @@ export function SignInPage() {
           <ProblemSummary problem={problem} />
           <TextField label="Email" name="email" type="email" autoComplete="username" value={email} onChange={setEmail} problem={problem} />
           <TextField label="Password" name="password" type="password" autoComplete="current-password" value={password} onChange={setPassword} problem={problem} />
-          <button type="submit" disabled={signInMutation.isPending}>
+          <button type="submit" disabled={signInMutation.isPending || enterDemoMutation.isPending}>
             Sign in
           </button>
+          {demoStatus.data?.enabled ? (
+            <button
+              type="button"
+              className="sign-in-demo-button"
+              disabled={signInMutation.isPending || enterDemoMutation.isPending}
+              onClick={() => {
+                enterDemoMutation.mutate();
+              }}
+            >
+              Try Interactive Demo
+            </button>
+          ) : null}
         </form>
       </div>
     </main>

@@ -4,6 +4,19 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
 
+DEMO_MODE="${Demo__Enabled:-false}"
+for arg in "$@"; do
+  case "$arg" in
+    --demo)
+      DEMO_MODE="true"
+      ;;
+    *)
+      echo "Usage: ./play [--demo]" >&2
+      exit 1
+      ;;
+  esac
+done
+
 require_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then
     echo "Error: required command '$1' is not installed or not in PATH." >&2
@@ -37,6 +50,7 @@ done
 
 POSTGRES_PORT="${POSTGRES_PORT:-5432}"
 export ConnectionStrings__Scheduler="${ConnectionStrings__Scheduler:-Host=localhost;Port=${POSTGRES_PORT};Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}}"
+export Demo__Enabled="$DEMO_MODE"
 
 USED_DEFAULT_ADMIN=0
 if [[ -z "${Auth__FirstAdmin__Email:-}" && -z "${Auth__FirstAdmin__Password:-}" ]]; then
@@ -103,6 +117,11 @@ echo ""
 echo "Ready:"
 echo "  App: http://localhost:5173"
 echo "  API: http://localhost:5080"
+if [[ "$DEMO_MODE" == "true" ]]; then
+  echo "  Demo Mode: enabled (unauthenticated visitors enter a private sandbox)"
+else
+  echo "  Demo Mode: disabled (run './play --demo' for zero-friction demo sandbox entry)"
+fi
 if [[ "$USED_DEFAULT_ADMIN" -eq 1 ]]; then
   echo "  First Admin (used only if database has no users yet): ${Auth__FirstAdmin__Email} / ${Auth__FirstAdmin__Password}"
 fi

@@ -25,6 +25,10 @@ public sealed class RolePolicyTests(SchedulerApiFixture api) : IClassFixture<Sch
     [
         "GET /api/v1/auth/antiforgery-token",
         "POST /api/v1/auth/sign-in",
+        "GET /api/v1/demo/status",
+        "POST /api/v1/demo/session",
+        "POST /api/v1/demo/reset",
+        "POST /api/v1/demo/exit",
         $"GET {HealthEndpoints.LivePath}",
         $"GET {HealthEndpoints.ReadyPath}",
         "GET /{*path}",

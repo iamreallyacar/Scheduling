@@ -2,6 +2,18 @@
 import type * as Api from './types.gen';
 import { requestApi } from '../request';
 
+export const getDemoStatus = () =>
+  requestApi<Api.GetDemoStatusResponse>('GET', { url: '/api/v1/demo/status' } satisfies Api.GetDemoStatusData);
+
+export const startDemoSession = () =>
+  requestApi<Api.StartDemoSessionResponse>('POST', { url: '/api/v1/demo/session' } satisfies Api.StartDemoSessionData);
+
+export const resetDemoSession = () =>
+  requestApi<Api.ResetDemoSessionResponse>('POST', { url: '/api/v1/demo/reset' } satisfies Api.ResetDemoSessionData);
+
+export const exitDemoSession = () =>
+  requestApi<Api.ExitDemoSessionResponse>('POST', { url: '/api/v1/demo/exit' } satisfies Api.ExitDemoSessionData);
+
 export const getAntiforgeryToken = () =>
   requestApi<Api.GetAntiforgeryTokenResponse>('GET', { url: '/api/v1/auth/antiforgery-token' } satisfies Api.GetAntiforgeryTokenData);
 

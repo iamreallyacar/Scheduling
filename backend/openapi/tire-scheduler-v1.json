@@ -5,6 +5,79 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/v1/demo/status": {
+      "get": {
+        "tags": [
+          "Demo"
+        ],
+        "operationId": "GetDemoStatus",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/demo/session": {
+      "post": {
+        "tags": [
+          "Demo"
+        ],
+        "operationId": "StartDemoSession",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/demo/reset": {
+      "post": {
+        "tags": [
+          "Demo"
+        ],
+        "operationId": "ResetDemoSession",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/demo/exit": {
+      "post": {
+        "tags": [
+          "Demo"
+        ],
+        "operationId": "ExitDemoSession",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/v1/auth/antiforgery-token": {
       "get": {
         "tags": [
@@ -2111,6 +2184,39 @@
           "Saturday"
         ]
       },
+      "DemoStatusResponse": {
+        "required": [
+          "enabled",
+          "active",
+          "idleTimeoutMinutes",
+          "maxSessions",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "idleTimeoutMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxSessions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "EarliestSlotResponse": {
         "required": [
           "lotId",
@@ -4106,6 +4212,9 @@
     }
   },
   "tags": [
+    {
+      "name": "Demo"
+    },
     {
       "name": "Auth"
     },
