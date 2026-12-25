@@ -1,0 +1,378 @@
+#!/usr/bin/env python3
+"""Generate Mermaid architecture diagrams directly from the repository source."""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+DEFAULT_OUTPUT = ROOT / "DIAGRAMS.md"
+BACKEND_SRC = ROOT / "backend" / "src"
+API_SRC = BACKEND_SRC / "TireScheduler.Api"
+FRONTEND_SRC = ROOT / "frontend" / "src"
+ARCH_TEST_FILE = (
+    ROOT
+    / "backend"
+    / "tests"
+    / "TireScheduler.Architecture.Tests"
+    / "ModuleDependencyTests.cs"
+)
+
+MODULES_NS = "TireScheduler.Api.Modules"
+QUERIES_NS = "TireScheduler.Api.Queries"
+ENGINE_NS = "TireScheduler.Engine"
+SHARED_API_LAYERS = ("Database", "Errors", "Security", "Health")
+
+CS_USING_RE = re.compile(r"^\s*(?:global\s+)?using\s+(?:static\s+)?([A-Za-z0-9_.]+)\s*;", re.MULTILINE)
+CS_NAMESPACE_RE = re.compile(r"^\s*namespace\s+([A-Za-z0-9_.]+)", re.MULTILINE)
+TS_IMPORT_RE = re.compile(
+    r"""(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]\s*\)"""
+)
+
+
+def is_ignored_path(path: Path) -> bool:
+    parts = set(path.parts)
+    return bool(parts & {"bin", "obj", "node_modules", "dist", ".git", "Migrations"})
+
+
+def is_test_frontend(path: Path) -> bool:
+    name = path.name
+    return (
+        name.endswith(".test.ts")
+        or name.endswith(".test.tsx")
+        or name == "testSetup.ts"
+        or "testing" in path.parts
+    )
+
+
+def resolve_ts_import(from_file: Path, spec: str) -> Path | None:
+    if not spec.startswith("."):
+        return None
+    base = (from_file.parent / spec).resolve()
+    for candidate in (
+        base,
+        base.with_suffix(".ts"),
+        base.with_suffix(".tsx"),
+        base.with_suffix(".css"),
+        base / "index.ts",
+        base / "index.tsx",
+    ):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def collect_backend_projects() -> tuple[list[str], set[tuple[str, str]]]:
+    projects: set[str] = set()
+    edges: set[tuple[str, str]] = set()
+    for csproj in sorted(BACKEND_SRC.glob("*/*.csproj")):
+        src = csproj.stem
+        projects.add(src)
+        tree = ET.parse(csproj)
+        for elem in tree.iter():
+            if elem.tag.endswith("ProjectReference"):
+                include = elem.attrib.get("Include", "")
+                if include:
+                    target = Path(include.replace("\\", "/")).stem
+                    edges.add((src, target))
+    return sorted(projects), edges
+
+
+def parse_allowed_module_rules() -> tuple[dict[str, set[str]], set[str]]:
+    allowed: dict[str, set[str]] = {}
+    engine_users: set[str] = set()
+    if not ARCH_TEST_FILE.is_file():
+        return allowed, engine_users
+
+    text = ARCH_TEST_FILE.read_text(encoding="utf-8")
+    for m in re.finditer(r'\["([A-Za-z0-9_]+)"\]\s*=\s*\[([^\]]*)\]', text):
+        mod = m.group(1)
+        deps = set(re.findall(r'"([A-Za-z0-9_]+)"', m.group(2)))
+        allowed[mod] = deps
+
+    engine_match = re.search(r"ModulesUsingTheEngine\s*=\s*\[([^\]]*)\]", text)
+    if engine_match:
+        engine_users = set(re.findall(r'"([A-Za-z0-9_]+)"', engine_match.group(1)))
+
+    return allowed, engine_users
+
+
+def classify_api_namespace(ns: str) -> str | None:
+    if ns.startswith(f"{MODULES_NS}."):
+        return ns[len(MODULES_NS) + 1 :].split(".")[0]
+    if ns == QUERIES_NS or ns.startswith(f"{QUERIES_NS}."):
+        return "Queries"
+    if ns == "TireScheduler.Api.Demo" or ns.startswith("TireScheduler.Api.Demo."):
+        return "Demo"
+    if ns == ENGINE_NS or ns.startswith(f"{ENGINE_NS}."):
+        return "Engine"
+    for layer in SHARED_API_LAYERS:
+        prefix = f"TireScheduler.Api.{layer}"
+        if ns == prefix or ns.startswith(f"{prefix}."):
+            return layer
+    return None
+
+
+def collect_api_dependencies() -> tuple[list[str], set[tuple[str, str]], list[str]]:
+    modules_dir = API_SRC / "Modules"
+    modules = sorted(p.name for p in modules_dir.iterdir() if p.is_dir()) if modules_dir.is_dir() else []
+    edges: set[tuple[str, str]] = set()
+    node_set: set[str] = set(modules)
+
+    for cs in sorted(API_SRC.rglob("*.cs")):
+        if is_ignored_path(cs) or cs.name.endswith(".Designer.cs"):
+            continue
+        text = cs.read_text(encoding="utf-8")
+        ns_match = CS_NAMESPACE_RE.search(text)
+        if not ns_match:
+            continue
+        src = classify_api_namespace(ns_match.group(1))
+        if not src:
+            continue
+        node_set.add(src)
+        for ref_ns in CS_USING_RE.findall(text):
+            dst = classify_api_namespace(ref_ns)
+            if dst and dst != src:
+                edges.add((src, dst))
+                node_set.add(dst)
+
+    return modules, edges, sorted(node_set)
+
+
+def collect_frontend_dependencies() -> tuple[list[str], set[tuple[str, str]]]:
+    features: set[str] = set()
+    edges: set[tuple[str, str]] = set()
+    for path in sorted(FRONTEND_SRC.rglob("*")):
+        if not path.is_file() or is_ignored_path(path) or is_test_frontend(path):
+            continue
+        if path.suffix not in {".ts", ".tsx"}:
+            continue
+        rel = path.relative_to(FRONTEND_SRC)
+        if len(rel.parts) < 2:
+            continue
+        src_feature = rel.parts[0]
+        if src_feature == "styles":
+            continue
+        features.add(src_feature)
+        text = path.read_text(encoding="utf-8")
+        for m in TS_IMPORT_RE.finditer(text):
+            spec = m.group(1) or m.group(2)
+            target = resolve_ts_import(path, spec)
+            if not target or target.suffix == ".css":
+                continue
+            try:
+                trel = target.relative_to(FRONTEND_SRC)
+            except ValueError:
+                continue
+            if len(trel.parts) < 2:
+                continue
+            dst_feature = trel.parts[0]
+            if dst_feature == "styles" or dst_feature == src_feature:
+                continue
+            features.add(dst_feature)
+            edges.add((src_feature, dst_feature))
+    return sorted(features), edges
+
+
+def node_id(prefix: str, name: str) -> str:
+    clean = re.sub(r"[^A-Za-z0-9_]", "_", name)
+    return f"{prefix}_{clean}"
+
+
+def build_backend_projects_mermaid(projects: list[str], edges: set[tuple[str, str]]) -> str:
+    lines = ["flowchart LR"]
+    for p in projects:
+        lines.append(f'    {node_id("proj", p)}["{p}"]')
+    for src, dst in sorted(edges):
+        lines.append(f'    {node_id("proj", src)} --> {node_id("proj", dst)}')
+    return "\n".join(lines)
+
+
+def build_api_modules_mermaid(
+    modules: list[str],
+    edges: set[tuple[str, str]],
+    allowed: dict[str, set[str]],
+    engine_users: set[str],
+) -> tuple[str, list[str], int]:
+    lines = ["flowchart TD"]
+    lines.append('    subgraph Modules["API Modules (TireScheduler.Api.Modules.*)"]')
+    for m in modules:
+        lines.append(f'        {node_id("mod", m)}["{m}"]')
+    lines.append("    end")
+
+    other_nodes = sorted({n for pair in edges for n in pair} - set(modules))
+    app_nodes = [n for n in ("Queries", "Demo") if n in other_nodes]
+    core_nodes = [n for n in ("Engine",) if n in other_nodes]
+
+    if app_nodes:
+        lines.append('    subgraph ReadAndDemo["Cross-Module Layers"]')
+        for n in app_nodes:
+            lines.append(f'        {node_id("mod", n)}["{n}"]')
+        lines.append("    end")
+    if core_nodes:
+        for n in core_nodes:
+            lines.append(f'    {node_id("mod", n)}["TireScheduler.Engine"]')
+
+    # Show Module/Queries/Demo -> Module/Engine/Queries edges (omitting ubiquitous Database/Errors/Security).
+    violations: list[str] = []
+    relevant_sources = set(modules) | set(app_nodes)
+    relevant_targets = set(modules) | set(core_nodes) | set(app_nodes)
+    emitted: list[tuple[str, str]] = []
+    for src, dst in sorted(edges):
+        if src not in relevant_sources or dst not in relevant_targets:
+            continue
+        emitted.append((src, dst))
+        if src in modules and dst in modules and src in allowed:
+            if dst not in allowed[src]:
+                violations.append(f"{src} -> {dst} (not in AllowedDependencies)")
+        if src in modules and dst == "Engine" and engine_users and src not in engine_users:
+            violations.append(f"{src} -> Engine (not in ModulesUsingTheEngine)")
+
+    for src, dst in emitted:
+        lines.append(f'    {node_id("mod", src)} --> {node_id("mod", dst)}')
+
+    return "\n".join(lines), violations, len(emitted)
+
+
+def build_frontend_mermaid(features: list[str], edges: set[tuple[str, str]]) -> str:
+    lines = ["flowchart LR"]
+    for f in features:
+        lines.append(f'    {node_id("fe", f)}["{f}"]')
+    for src, dst in sorted(edges):
+        lines.append(f'    {node_id("fe", src)} --> {node_id("fe", dst)}')
+    return "\n".join(lines)
+
+
+def build_document() -> tuple[str, dict[str, int], list[str]]:
+    projects, proj_edges = collect_backend_projects()
+    modules, api_edges, _ = collect_api_dependencies()
+    allowed, engine_users = parse_allowed_module_rules()
+    fe_features, fe_edges = collect_frontend_dependencies()
+
+    proj_mermaid = build_backend_projects_mermaid(projects, proj_edges)
+    api_mermaid, violations, api_emitted_edges = build_api_modules_mermaid(
+        modules, api_edges, allowed, engine_users
+    )
+    fe_mermaid = build_frontend_mermaid(fe_features, fe_edges)
+
+    doc_lines = [
+        "# Architecture Diagrams",
+        "",
+        "> Generated by `./diagrams` from repository source files. Do not edit by hand; re-run `./diagrams` after structural changes.",
+        "",
+        "## Backend Projects",
+        "",
+        "```mermaid",
+        proj_mermaid,
+        "```",
+        "",
+        "## API Modules & Cross-Module Layers",
+        "",
+        "Module boundaries are enforced by `backend/tests/TireScheduler.Architecture.Tests/ModuleDependencyTests.cs`.",
+        "",
+        "```mermaid",
+        api_mermaid,
+        "```",
+        "",
+    ]
+
+    if violations:
+        doc_lines.extend(
+            [
+                "> **Warning — Detected boundary violations (vs. `ModuleDependencyTests.cs`):**",
+                *[f"> - `{v}`" for v in violations],
+                "",
+            ]
+        )
+
+    doc_lines.extend(
+        [
+            "## Frontend Feature Dependencies",
+            "",
+            "Derived from ES module imports across `frontend/src/*` (excluding tests and CSS).",
+            "",
+            "```mermaid",
+            fe_mermaid,
+            "```",
+            "",
+        ]
+    )
+
+    stats = {
+        "backend_projects": len(projects),
+        "backend_project_edges": len(proj_edges),
+        "api_modules": len(modules),
+        "api_edges": api_emitted_edges,
+        "frontend_features": len(fe_features),
+        "frontend_edges": len(fe_edges),
+    }
+    return "\n".join(doc_lines), stats, violations
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        prog="./diagrams",
+        description="Generate Mermaid architecture diagrams from repository source code.",
+    )
+    parser.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        default=DEFAULT_OUTPUT,
+        help="Output Markdown file path (default: DIAGRAMS.md).",
+    )
+    parser.add_argument(
+        "--stdout",
+        action="store_true",
+        help="Print generated Markdown to stdout instead of writing a file.",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Verify the output file is up to date without modifying it.",
+    )
+    args = parser.parse_args()
+
+    content, stats, violations = build_document()
+
+    if args.stdout:
+        sys.stdout.write(content)
+        return 0
+
+    output_path: Path = args.output
+    if not output_path.is_absolute():
+        output_path = ROOT / output_path
+
+    if args.check:
+        if not output_path.is_file():
+            print(f"Diagrams file missing: {output_path.relative_to(ROOT)}", file=sys.stderr)
+            return 1
+        existing = output_path.read_text(encoding="utf-8")
+        if existing != content:
+            print(
+                f"Diagrams file is out of date: {output_path.relative_to(ROOT)} (run ./diagrams to regenerate)",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"Diagrams up to date: {output_path.relative_to(ROOT)}")
+        return 0
+
+    output_path.write_text(content, encoding="utf-8")
+    rel_out = output_path.relative_to(ROOT) if output_path.is_relative_to(ROOT) else output_path
+    print(
+        f"Wrote {rel_out} "
+        f"(projects: {stats['backend_projects']}/{stats['backend_project_edges']} edges, "
+        f"api modules: {stats['api_modules']}/{stats['api_edges']} edges, "
+        f"frontend features: {stats['frontend_features']}/{stats['frontend_edges']} edges)"
+    )
+    if violations:
+        print(f"Warning: {len(violations)} module boundary violation(s) detected.", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -16,54 +16,85 @@ namespace TireScheduler.Api.Demo;
 // if PostgreSQL has no master data yet) and clones it in memory for every visitor's sandbox.
 internal sealed class DemoPlantTemplate
 {
+    private static readonly Action<ILogger, Exception?> LogFallbackWarning = LoggerMessage.Define(
+        LogLevel.Warning,
+        new EventId(1, "DemoTemplateFallback"),
+        "Failed to load demo plant snapshot from PostgreSQL; using built-in fallback plant for this session.");
+
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly TimeProvider _timeProvider;
     private readonly DemoOptions _options;
     private readonly PlantOptions _plantOptions;
+    private readonly ILogger<DemoPlantTemplate>? _logger;
     private readonly object _lock = new();
     private DemoState? _template;
+    private DateOnly? _fallbackAnchoredDate;
 
     public DemoPlantTemplate(
         IServiceScopeFactory scopeFactory,
         TimeProvider timeProvider,
         Microsoft.Extensions.Options.IOptions<DemoOptions> options,
-        Microsoft.Extensions.Options.IOptions<PlantOptions> plantOptions)
+        Microsoft.Extensions.Options.IOptions<PlantOptions> plantOptions,
+        ILogger<DemoPlantTemplate>? logger = null)
     {
         _scopeFactory = scopeFactory;
         _timeProvider = timeProvider;
         _options = options.Value;
         _plantOptions = plantOptions.Value;
+        _logger = logger;
     }
 
     public DemoState CreateFreshState()
     {
         DemoState template;
+        bool cacheable = true;
         lock (_lock)
         {
-            _template ??= LoadTemplate();
-            template = _template;
+            string tz = EffectiveTimeZone();
+            DateOnly today = PlantTime.DateOf(_timeProvider.GetUtcNow(), tz);
+            if (_template is not null && (_fallbackAnchoredDate is null || _fallbackAnchoredDate == today))
+            {
+                template = _template;
+            }
+            else
+            {
+                (template, cacheable, bool isFallback) = LoadTemplate(today);
+                if (cacheable)
+                {
+                    _template = template;
+                    _fallbackAnchoredDate = isFallback ? today : null;
+                }
+            }
         }
 
         return template.DeepClone();
     }
 
-    private DemoState LoadTemplate()
+    private string EffectiveTimeZone() =>
+        !string.IsNullOrWhiteSpace(_plantOptions.TimeZone) ? _plantOptions.TimeZone : _options.TimeZone;
+
+    private (DemoState State, bool Cacheable, bool IsFallback) LoadTemplate(DateOnly today)
     {
         try
         {
             DemoState? fromDb = TryLoadFromDatabase();
             if (fromDb is not null)
             {
-                return fromDb;
+                return (fromDb, Cacheable: true, IsFallback: false);
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // If PostgreSQL is unavailable or unseeded in a standalone demo environment, fall back
-            // to the deterministic built-in tire plant snapshot without writing to any database.
+            if (_logger is not null)
+            {
+                LogFallbackWarning(_logger, ex);
+            }
+
+            // Do not permanently cache an exception fallback so recovery works when PostgreSQL becomes available.
+            return (BuildDefaultPlant(), Cacheable: false, IsFallback: true);
         }
 
-        return BuildDefaultPlant();
+        return (BuildDefaultPlant(), Cacheable: true, IsFallback: true);
     }
 
     private DemoState? TryLoadFromDatabase()
@@ -225,7 +256,7 @@ internal sealed class DemoPlantTemplate
 
     private DemoState BuildDefaultPlant()
     {
-        string timeZone = _options.TimeZone;
+        string timeZone = EffectiveTimeZone();
         DateTimeOffset now = new(_timeProvider.GetUtcNow().UtcDateTime.Ticks - (_timeProvider.GetUtcNow().UtcDateTime.Ticks % TimeSpan.TicksPerMinute), TimeSpan.Zero);
         DateOnly today = PlantTime.DateOf(now, timeZone);
 

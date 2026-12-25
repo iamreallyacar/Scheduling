@@ -21,7 +21,13 @@ internal sealed class OrderProposalSearch(
         int versionId = await versions.ResolveAsync(versionPath, cancellationToken);
         OrderDetails details = await orders.GetAsync(orderId, cancellationToken);
         OrderSchedulingFacts order = await orders.FindSchedulingFactsAsync(orderId, cancellationToken) ?? throw ApiProblemException.NotFound("This order");
-        DateTimeOffset searchStart = (notBefore ?? clock.GetUtcNow()).ToUniversalTime();
+        DateTimeOffset rawStart = (notBefore ?? clock.GetUtcNow()).ToUniversalTime();
+        if (WholeMinuteTime.RangeErrorOf(rawStart, "notBefore") is { } rangeError)
+        {
+            throw ApiProblemException.ValidationFailed("notBefore", rangeError);
+        }
+
+        DateTimeOffset searchStart = CeilToMinute(rawStart);
         ScheduleSnapshot snapshot = await snapshots.ForOrderAsync(versionId, order, cancellationToken);
         OrderProposal proposal = Propose(snapshot, order, searchStart);
         if (proposal.Violations.Count > 0)
@@ -100,12 +106,23 @@ internal sealed class OrderProposalSearch(
 
     private ApiProblemException NoSlot(OrderDetails details, int lotId)
     {
-        OperationDetails operation = details.Operations.Single(candidate => candidate.Lots.Any(lot => lot.Id == lotId));
-        LotDetails lot = operation.Lots.Single(candidate => candidate.Id == lotId);
+        OperationDetails? operation = details.Operations.SingleOrDefault(candidate => candidate.Lots.Any(lot => lot.Id == lotId));
+        LotDetails? lot = operation?.Lots.SingleOrDefault(candidate => candidate.Id == lotId);
+        if (operation is null || lot is null)
+        {
+            return Stale();
+        }
+
         return ApiProblemException.Rejected(
             StatusCodes.Status422UnprocessableEntity,
             ProblemCodes.SlotNone,
             $"Lot {lot.LotNo} of stage {operation.SequenceNo} ({operation.ResourceType.Name}) has no free slot within {options.Value.SearchHorizonDays} days after the search start, so nothing is proposed. Check breakdowns and inactive machines.",
             new Dictionary<string, object> { ["lotId"] = lotId });
+    }
+
+    private static DateTimeOffset CeilToMinute(DateTimeOffset time)
+    {
+        long remainder = time.Ticks % TimeSpan.TicksPerMinute;
+        return remainder == 0 ? time : new DateTimeOffset(time.Ticks + (TimeSpan.TicksPerMinute - remainder), TimeSpan.Zero);
     }
 }

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -74,8 +75,9 @@ internal sealed partial class DemoApiHandler
         DateTimeOffset realNow = _timeProvider.GetUtcNow();
         DemoState state = sandbox.State;
         DateTimeOffset now;
-        lock (state.SyncRoot)
+        lock (sandbox.SyncRoot)
         {
+            state = sandbox.State;
             now = state.AdvanceClock(realNow);
         }
 
@@ -84,8 +86,9 @@ internal sealed partial class DemoApiHandler
             if (rel == "/resource-types")
             {
                 List<ResourceTypeResponse> payload;
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     payload = state.ResourceTypes.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
                         .Select(t => new ResourceTypeResponse { Id = t.Id, Name = t.Name, Kind = t.Kind }).ToList();
                 }
@@ -96,10 +99,12 @@ internal sealed partial class DemoApiHandler
 
             if (rel == "/resources")
             {
+                int? resourceTypeId = ParseOptionalInt(context.Request.Query["resourceTypeId"], "resourceTypeId");
+                bool? isActive = ParseOptionalBool(context.Request.Query["isActive"], "isActive");
                 List<ResourceViewResponse> payload;
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
-                    payload = ListResources(state, now);
+                    payload = ListResources(sandbox.State, now, resourceTypeId, isActive);
                 }
 
                 await WriteJsonAsync(context, 200, payload);
@@ -109,8 +114,9 @@ internal sealed partial class DemoApiHandler
             if (MatchInt(ResourceRoute(), rel, out int resourceId))
             {
                 ResourceViewResponse payload;
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     payload = GetResource(state, resourceId, now);
                 }
 
@@ -121,8 +127,9 @@ internal sealed partial class DemoApiHandler
             if (rel == "/calendars")
             {
                 CalendarResponse cal;
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     cal = new CalendarResponse
                     {
                         Id = state.Calendar.Id,
@@ -145,8 +152,9 @@ internal sealed partial class DemoApiHandler
             if (rel == "/holidays")
             {
                 List<HolidayResponse> payload;
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     payload = state.Holidays.OrderBy(h => h.Date)
                         .Select(h => new HolidayResponse { Id = h.Id, Date = h.Date, Name = h.Name }).ToList();
                 }
@@ -158,10 +166,25 @@ internal sealed partial class DemoApiHandler
             if (rel == "/products")
             {
                 List<ProductResponse> payload;
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     payload = state.Products.OrderBy(p => p.Code, StringComparer.OrdinalIgnoreCase)
                         .Select(p => new ProductResponse { Id = p.Id, Code = p.Code, Name = p.Name, Spec = p.Spec }).ToList();
+                }
+
+                await WriteJsonAsync(context, 200, payload);
+                return true;
+            }
+
+            if (MatchInt(ProductRoute(), rel, out int productId))
+            {
+                ProductResponse payload;
+                lock (sandbox.SyncRoot)
+                {
+                    DemoProduct p = sandbox.State.Products.FirstOrDefault(prod => prod.Id == productId)
+                        ?? throw ApiProblemException.NotFound("This product");
+                    payload = new ProductResponse { Id = p.Id, Code = p.Code, Name = p.Name, Spec = p.Spec };
                 }
 
                 await WriteJsonAsync(context, 200, payload);
@@ -171,8 +194,9 @@ internal sealed partial class DemoApiHandler
             if (MatchInt(ProductRoutingRoute(), rel, out int routingProductId))
             {
                 RoutingResponse payload;
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     payload = GetRouting(state, routingProductId);
                 }
 
@@ -186,8 +210,9 @@ internal sealed partial class DemoApiHandler
             if (HttpMethods.IsGet(method))
             {
                 List<UnavailabilityResponse> payload;
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     EnsureResourceExists(state, unavailResId);
                     payload = state.Unavailabilities
                         .Where(u => u.ResourceId == unavailResId)
@@ -203,8 +228,9 @@ internal sealed partial class DemoApiHandler
             {
                 UnavailabilityRequest body = await ReadJsonAsync<UnavailabilityRequest>(context);
                 UnavailabilityResponse created;
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     created = CreateUnavailability(state, unavailResId, body);
                 }
 
@@ -219,8 +245,9 @@ internal sealed partial class DemoApiHandler
             {
                 UnavailabilityRequest body = await ReadJsonAsync<UnavailabilityRequest>(context);
                 UnavailabilityResponse updated;
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     updated = UpdateUnavailability(state, itemResId, unavailId, body);
                 }
 
@@ -230,8 +257,9 @@ internal sealed partial class DemoApiHandler
 
             if (HttpMethods.IsDelete(method))
             {
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     DeleteUnavailability(state, itemResId, unavailId);
                 }
 
@@ -245,8 +273,9 @@ internal sealed partial class DemoApiHandler
             if (HttpMethods.IsGet(method))
             {
                 OrderPageResponse page;
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     page = ListOrders(state, context.Request.Query, now);
                 }
 
@@ -258,8 +287,9 @@ internal sealed partial class DemoApiHandler
             {
                 OrderRequest body = await ReadJsonAsync<OrderRequest>(context);
                 OrderCreatedResponse created;
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     created = CreateOrder(state, body, now);
                 }
 
@@ -273,8 +303,9 @@ internal sealed partial class DemoApiHandler
             if (HttpMethods.IsGet(method))
             {
                 OrderResponse detail;
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     detail = GetOrder(state, orderId, now);
                 }
 
@@ -285,8 +316,9 @@ internal sealed partial class DemoApiHandler
             if (HttpMethods.IsPut(method))
             {
                 OrderRequest body = await ReadJsonAsync<OrderRequest>(context);
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     UpdateOrder(state, orderId, body);
                 }
 
@@ -296,8 +328,9 @@ internal sealed partial class DemoApiHandler
 
             if (HttpMethods.IsDelete(method))
             {
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     DeleteOrder(state, orderId, now);
                 }
 
@@ -308,8 +341,9 @@ internal sealed partial class DemoApiHandler
 
         if (MatchInt(OrderCancelRoute(), rel, out int cancelOrderId) && HttpMethods.IsPost(method))
         {
-            lock (state.SyncRoot)
+            lock (sandbox.SyncRoot)
             {
+                state = sandbox.State;
                 CancelOrder(state, cancelOrderId, now);
             }
 
@@ -323,8 +357,9 @@ internal sealed partial class DemoApiHandler
             {
                 LotProgressRequest body = await ReadJsonAsync<LotProgressRequest>(context);
                 LotProgressResponse updated;
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     updated = RecordProgress(state, progressLotId, body, now);
                 }
 
@@ -334,8 +369,9 @@ internal sealed partial class DemoApiHandler
 
             if (HttpMethods.IsDelete(method))
             {
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     ClearProgress(state, progressLotId);
                 }
 
@@ -349,8 +385,9 @@ internal sealed partial class DemoApiHandler
             if (HttpMethods.IsGet(method))
             {
                 IReadOnlyList<ScheduleVersionResponse> payload;
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     payload = DemoSchedulingHandler.ListVersions(state);
                 }
 
@@ -362,8 +399,9 @@ internal sealed partial class DemoApiHandler
             {
                 CreateScheduleVersionRequest body = await ReadJsonAsync<CreateScheduleVersionRequest>(context);
                 ScheduleVersionResponse created;
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     created = DemoSchedulingHandler.CreateVersion(state, body);
                 }
 
@@ -372,15 +410,17 @@ internal sealed partial class DemoApiHandler
             }
         }
 
-        if (MatchInt(VersionItemRoute(), rel, out int versionId))
+        Match vm = VersionItemRoute().Match(rel);
+        if (vm.Success)
         {
+            string rawVer = vm.Groups[1].Value;
             if (HttpMethods.IsPut(method))
             {
                 RenameScheduleVersionRequest body = await ReadJsonAsync<RenameScheduleVersionRequest>(context);
                 ScheduleVersionResponse updated;
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
-                    updated = DemoSchedulingHandler.RenameVersion(state, versionId, body);
+                    updated = DemoSchedulingHandler.RenameVersion(sandbox.State, rawVer, body);
                 }
 
                 await WriteJsonAsync(context, 200, updated);
@@ -389,9 +429,9 @@ internal sealed partial class DemoApiHandler
 
             if (HttpMethods.IsDelete(method))
             {
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
-                    DemoSchedulingHandler.DeleteVersion(state, versionId);
+                    DemoSchedulingHandler.DeleteVersion(sandbox.State, rawVer);
                 }
 
                 context.Response.StatusCode = StatusCodes.Status204NoContent;
@@ -399,25 +439,29 @@ internal sealed partial class DemoApiHandler
             }
         }
 
-        if (MatchInt(VersionDiffRoute(), rel, out int diffVersionId) && HttpMethods.IsGet(method))
+        Match vdm = VersionDiffRoute().Match(rel);
+        if (vdm.Success && HttpMethods.IsGet(method))
         {
+            string rawVer = vdm.Groups[1].Value;
             ScenarioDiffResponse payload;
-            lock (state.SyncRoot)
+            lock (sandbox.SyncRoot)
             {
-                payload = DemoSchedulingHandler.GetDiff(state, diffVersionId, now);
+                payload = DemoSchedulingHandler.GetDiff(sandbox.State, rawVer, now);
             }
 
             await WriteJsonAsync(context, 200, payload);
             return true;
         }
 
-        if (MatchInt(VersionPublishRoute(), rel, out int publishVersionId) && HttpMethods.IsPost(method))
+        Match vpm = VersionPublishRoute().Match(rel);
+        if (vpm.Success && HttpMethods.IsPost(method))
         {
+            string rawVer = vpm.Groups[1].Value;
             PublishScheduleVersionRequest body = await ReadJsonAsync<PublishScheduleVersionRequest>(context);
             PublishScheduleVersionResponse result;
-            lock (state.SyncRoot)
+            lock (sandbox.SyncRoot)
             {
-                result = DemoSchedulingHandler.Publish(state, publishVersionId, body, now);
+                result = DemoSchedulingHandler.Publish(sandbox.State, rawVer, body, now);
             }
 
             await WriteJsonAsync(context, 200, result);
@@ -433,8 +477,9 @@ internal sealed partial class DemoApiHandler
             {
                 LotPlacementRequest body = await ReadJsonAsync<LotPlacementRequest>(context);
                 LotPlacementResponse result;
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     result = DemoSchedulingHandler.PlaceLot(state, rawVer, lotId, body);
                 }
 
@@ -444,8 +489,9 @@ internal sealed partial class DemoApiHandler
 
             if (HttpMethods.IsDelete(method))
             {
-                lock (state.SyncRoot)
+                lock (sandbox.SyncRoot)
                 {
+                    state = sandbox.State;
                     DemoSchedulingHandler.RemovePlacement(state, rawVer, lotId);
                 }
 
@@ -461,8 +507,9 @@ internal sealed partial class DemoApiHandler
             int lotId = int.Parse(ppm.Groups[2].Value, CultureInfo.InvariantCulture);
             LotPlacementRequest body = await ReadJsonAsync<LotPlacementRequest>(context);
             PlacementPreviewResponse result;
-            lock (state.SyncRoot)
+            lock (sandbox.SyncRoot)
             {
+                state = sandbox.State;
                 result = DemoSchedulingHandler.PreviewPlacement(state, rawVer, lotId, body);
             }
 
@@ -475,12 +522,12 @@ internal sealed partial class DemoApiHandler
         {
             string rawVer = esm.Groups[1].Value;
             int lotId = int.Parse(esm.Groups[2].Value, CultureInfo.InvariantCulture);
-            int? resId = int.TryParse(context.Request.Query["resourceId"], NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedRes) ? parsedRes : null;
-            DateTimeOffset? notBefore = DateTimeOffset.TryParse(context.Request.Query["notBefore"], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset parsedNb) ? parsedNb : null;
+            int? resId = ParseOptionalInt(context.Request.Query["resourceId"], "resourceId");
+            DateTimeOffset? notBefore = ParseOptionalDateTimeOffset(context.Request.Query["notBefore"], "notBefore");
             EarliestSlotResponse result;
-            lock (state.SyncRoot)
+            lock (sandbox.SyncRoot)
             {
-                result = DemoSchedulingHandler.FindEarliestSlot(state, rawVer, lotId, resId, notBefore, now);
+                result = DemoSchedulingHandler.FindEarliestSlot(sandbox.State, rawVer, lotId, resId, notBefore, now);
             }
 
             await WriteJsonAsync(context, 200, result);
@@ -492,11 +539,11 @@ internal sealed partial class DemoApiHandler
         {
             string rawVer = asapm.Groups[1].Value;
             int asapOrderId = int.Parse(asapm.Groups[2].Value, CultureInfo.InvariantCulture);
-            DateTimeOffset? notBefore = DateTimeOffset.TryParse(context.Request.Query["notBefore"], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset parsedNb) ? parsedNb : null;
+            DateTimeOffset? notBefore = ParseOptionalDateTimeOffset(context.Request.Query["notBefore"], "notBefore");
             OrderProposalResponse result;
-            lock (state.SyncRoot)
+            lock (sandbox.SyncRoot)
             {
-                result = DemoSchedulingHandler.ProposeAsap(state, rawVer, asapOrderId, notBefore, now);
+                result = DemoSchedulingHandler.ProposeAsap(sandbox.State, rawVer, asapOrderId, notBefore, now);
             }
 
             await WriteJsonAsync(context, 200, result);
@@ -510,8 +557,9 @@ internal sealed partial class DemoApiHandler
             int asapOrderId = int.Parse(asapcm.Groups[2].Value, CultureInfo.InvariantCulture);
             OrderProposalCommitRequest body = await ReadJsonAsync<OrderProposalCommitRequest>(context);
             IReadOnlyList<LotPlacementResponse> result;
-            lock (state.SyncRoot)
+            lock (sandbox.SyncRoot)
             {
+                state = sandbox.State;
                 result = DemoSchedulingHandler.CommitAsap(state, rawVer, asapOrderId, body);
             }
 
@@ -523,8 +571,9 @@ internal sealed partial class DemoApiHandler
         if (um.Success && HttpMethods.IsGet(method))
         {
             IReadOnlyList<UnscheduledLotResponse> payload;
-            lock (state.SyncRoot)
+            lock (sandbox.SyncRoot)
             {
+                state = sandbox.State;
                 payload = DemoSchedulingHandler.ListUnscheduledLots(state, um.Groups[1].Value);
             }
 
@@ -536,8 +585,9 @@ internal sealed partial class DemoApiHandler
         if (cm.Success && HttpMethods.IsGet(method))
         {
             IReadOnlyList<ConflictedPlacementResponse> payload;
-            lock (state.SyncRoot)
+            lock (sandbox.SyncRoot)
             {
+                state = sandbox.State;
                 payload = DemoSchedulingHandler.ListConflicts(state, cm.Groups[1].Value);
             }
 
@@ -548,12 +598,12 @@ internal sealed partial class DemoApiHandler
         Match tm = TimelineRoute().Match(rel);
         if (tm.Success && HttpMethods.IsGet(method))
         {
-            DateOnly? from = DateOnly.TryParse(context.Request.Query["from"], CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly parsedFrom) ? parsedFrom : null;
-            int? days = int.TryParse(context.Request.Query["days"], NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedDays) ? parsedDays : null;
+            DateOnly? from = ParseOptionalDateOnly(context.Request.Query["from"], "from");
+            DateOnly? to = ParseOptionalDateOnly(context.Request.Query["to"], "to");
             Queries.Schedule.TimelineResponse payload;
-            lock (state.SyncRoot)
+            lock (sandbox.SyncRoot)
             {
-                payload = DemoSchedulingHandler.GetTimeline(state, tm.Groups[1].Value, from, days, now);
+                payload = DemoSchedulingHandler.GetTimelineByRange(sandbox.State, tm.Groups[1].Value, from, to, now);
             }
 
             await WriteJsonAsync(context, 200, payload);
@@ -564,8 +614,9 @@ internal sealed partial class DemoApiHandler
         if (dm.Success && HttpMethods.IsGet(method))
         {
             Queries.Dashboard.DashboardResponse payload;
-            lock (state.SyncRoot)
+            lock (sandbox.SyncRoot)
             {
+                state = sandbox.State;
                 payload = DemoSchedulingHandler.GetDashboard(state, dm.Groups[1].Value, now);
             }
 
@@ -583,22 +634,26 @@ internal sealed partial class DemoApiHandler
             return false;
         }
 
-        if (rel.Contains("/unavailabilities", StringComparison.Ordinal))
+        if (rel.Contains("/unavailabilities", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
-        return rel.StartsWith("/resource-types", StringComparison.Ordinal)
-            || rel.StartsWith("/resources", StringComparison.Ordinal)
-            || rel.StartsWith("/calendars", StringComparison.Ordinal)
-            || rel.StartsWith("/holidays", StringComparison.Ordinal)
-            || rel.StartsWith("/products", StringComparison.Ordinal);
+        return rel.StartsWith("/resource-types", StringComparison.OrdinalIgnoreCase)
+            || rel.StartsWith("/resources", StringComparison.OrdinalIgnoreCase)
+            || rel.StartsWith("/calendars", StringComparison.OrdinalIgnoreCase)
+            || rel.StartsWith("/holidays", StringComparison.OrdinalIgnoreCase)
+            || rel.StartsWith("/products", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static List<ResourceViewResponse> ListResources(DemoState state, DateTimeOffset now)
+    private static List<ResourceViewResponse> ListResources(DemoState state, DateTimeOffset now, int? resourceTypeId = null, bool? isActive = null)
     {
         Dictionary<int, DemoResourceType> typeById = state.ResourceTypes.ToDictionary(t => t.Id);
-        return state.Resources.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).Select(r =>
+        return state.Resources
+            .Where(r => (resourceTypeId is null || r.ResourceTypeId == resourceTypeId)
+                && (isActive is null || r.IsActive == isActive))
+            .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(r =>
         {
             DemoResourceType rt = typeById[r.ResourceTypeId];
             return new ResourceViewResponse
@@ -687,6 +742,7 @@ internal sealed partial class DemoApiHandler
         existing.Start = start;
         existing.End = end;
         existing.Reason = reason;
+        state.EventDirector.ReconcileConflicts(state);
         return ToUnavailabilityResponse(existing);
     }
 
@@ -696,6 +752,7 @@ internal sealed partial class DemoApiHandler
         DemoUnavailability existing = state.Unavailabilities.FirstOrDefault(u => u.Id == id && u.ResourceId == resourceId)
             ?? throw ApiProblemException.NotFound("The unavailability was not found.");
         state.Unavailabilities.Remove(existing);
+        state.EventDirector.ReconcileConflicts(state);
     }
 
     private static (UnavailabilityKind kind, DateTimeOffset start, DateTimeOffset? end, string? reason) ValidateUnavailability(UnavailabilityRequest request)
@@ -732,13 +789,23 @@ internal sealed partial class DemoApiHandler
 
     private static OrderPageResponse ListOrders(DemoState state, IQueryCollection query, DateTimeOffset now)
     {
-        int page = int.TryParse(query["page"], NumberStyles.Integer, CultureInfo.InvariantCulture, out int p) ? p : 1;
-        int pageSize = int.TryParse(query["pageSize"], NumberStyles.Integer, CultureInfo.InvariantCulture, out int ps) ? ps : 50;
+        int page = ParseOptionalInt(query["page"], "page") ?? 1;
+        int pageSize = ParseOptionalInt(query["pageSize"], "pageSize") ?? 50;
+        if (page < 1)
+        {
+            throw ApiProblemException.ValidationFailed("page", "Page must be at least 1.");
+        }
+
+        if (pageSize is < 1 or > 200)
+        {
+            throw ApiProblemException.ValidationFailed("pageSize", "Page size must be between 1 and 200.");
+        }
+
         string? search = query["search"].FirstOrDefault();
         string? customer = query["customer"].FirstOrDefault();
-        bool? late = bool.TryParse(query["late"], out bool l) ? l : null;
-        DateOnly? dueFrom = DateOnly.TryParse(query["dueFrom"], CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly df) ? df : null;
-        DateOnly? dueTo = DateOnly.TryParse(query["dueTo"], CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly dt) ? dt : null;
+        bool? late = ParseOptionalBool(query["late"], "late");
+        DateOnly? dueFrom = ParseOptionalDateOnly(query["dueFrom"], "dueFrom");
+        DateOnly? dueTo = ParseOptionalDateOnly(query["dueTo"], "dueTo");
         HashSet<string> statusFilter = query["status"].Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!).ToHashSet(StringComparer.OrdinalIgnoreCase);
         HashSet<string> priorityFilter = query["priority"].Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string? sort = query["sort"].FirstOrDefault();
@@ -821,13 +888,12 @@ internal sealed partial class DemoApiHandler
         };
 
         List<OrderSummaryResponse> list = items.ToList();
-        int safePage = Math.Max(1, page);
-        int safeSize = Math.Clamp(pageSize, 1, 200);
+        long offset = (long)(page - 1) * pageSize;
         return new OrderPageResponse
         {
-            Items = list.Skip((safePage - 1) * safeSize).Take(safeSize).ToList(),
-            Page = safePage,
-            PageSize = safeSize,
+            Items = offset >= list.Count ? [] : list.Skip((int)offset).Take(pageSize).ToList(),
+            Page = page,
+            PageSize = pageSize,
             TotalCount = list.Count,
         };
     }
@@ -865,6 +931,8 @@ internal sealed partial class DemoApiHandler
             });
         }
 
+        List<(DemoRoutingStage Stage, int DurationMinutes)> validatedStages = ValidateOrderDurations(routing, qty);
+
         DemoOrder order = new()
         {
             Id = state.NextOrderId++,
@@ -877,7 +945,7 @@ internal sealed partial class DemoApiHandler
             CreatedAt = DemoSchedulingHandler.FloorToMinute(now),
         };
         state.Orders.Add(order);
-        GenerateOperationsAndLots(state, order, routing);
+        GenerateOperationsAndLots(state, order, routing, validatedStages);
         return new OrderCreatedResponse { Id = order.Id };
     }
 
@@ -891,12 +959,21 @@ internal sealed partial class DemoApiHandler
         }
 
         string orderNo = request.OrderNo.Trim();
+        string customer = request.CustomerName.Trim();
+        if (string.IsNullOrEmpty(orderNo) || string.IsNullOrEmpty(customer) || request.ProductId is not { } reqProductId || request.Quantity is not { } reqQty || reqQty < 1 || request.DueDate is not { } reqDueDate)
+        {
+            throw ApiProblemException.ValidationFailed(new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["orderNo"] = ["Order number, customer, product, quantity, and due date are required."],
+            });
+        }
+
         if (state.Orders.Any(o => o.Id != order.Id && o.DeletedAt is null && string.Equals(o.OrderNo, orderNo, StringComparison.OrdinalIgnoreCase)))
         {
             throw ApiProblemException.Rejected(StatusCodes.Status409Conflict, ProblemCodes.ConflictDuplicate, $"An order with number '{orderNo}' already exists.");
         }
 
-        bool productOrQtyChanged = (request.ProductId is { } pid && pid != order.ProductId) || (request.Quantity is { } q && q != order.Quantity);
+        bool productOrQtyChanged = reqProductId != order.ProductId || reqQty != order.Quantity;
         if (productOrQtyChanged)
         {
             HashSet<int> opIds = state.Operations.Where(o => o.OrderId == order.Id).Select(o => o.Id).ToHashSet();
@@ -906,8 +983,7 @@ internal sealed partial class DemoApiHandler
                 throw ApiProblemException.Rejected(StatusCodes.Status409Conflict, ProblemCodes.OrderLocked, "Product and quantity cannot change once any lot is placed or started.");
             }
 
-            int newProductId = request.ProductId ?? order.ProductId;
-            if (!state.Routings.TryGetValue(newProductId, out DemoRouting? routing) || routing.Stages.Count == 0)
+            if (!state.Routings.TryGetValue(reqProductId, out DemoRouting? routing) || routing.Stages.Count == 0)
             {
                 throw ApiProblemException.ValidationFailed(new Dictionary<string, IReadOnlyList<string>>
                 {
@@ -915,17 +991,18 @@ internal sealed partial class DemoApiHandler
                 });
             }
 
-            order.ProductId = newProductId;
-            order.Quantity = request.Quantity ?? order.Quantity;
+            List<(DemoRoutingStage Stage, int DurationMinutes)> validatedStages = ValidateOrderDurations(routing, reqQty);
+            order.ProductId = reqProductId;
+            order.Quantity = reqQty;
             state.OperationDependencies.RemoveAll(d => d.OrderId == order.Id);
             state.Lots.RemoveAll(l => opIds.Contains(l.OperationId));
             state.Operations.RemoveAll(o => o.OrderId == order.Id);
-            GenerateOperationsAndLots(state, order, routing);
+            GenerateOperationsAndLots(state, order, routing, validatedStages);
         }
 
         order.OrderNo = orderNo;
-        order.CustomerName = request.CustomerName.Trim();
-        order.DueDate = request.DueDate ?? order.DueDate;
+        order.CustomerName = customer;
+        order.DueDate = reqDueDate;
         order.Priority = request.Priority ?? order.Priority;
     }
 
@@ -1067,8 +1144,10 @@ internal sealed partial class DemoApiHandler
     {
         DemoLot lot = state.Lots.FirstOrDefault(l => l.Id == lotId)
             ?? throw ApiProblemException.NotFound("The lot was not found.");
-        DemoOperation op = state.Operations.First(o => o.Id == lot.OperationId);
-        DemoOrder order = state.Orders.First(o => o.Id == op.OrderId && o.DeletedAt is null);
+        DemoOperation op = state.Operations.FirstOrDefault(o => o.Id == lot.OperationId)
+            ?? throw ApiProblemException.NotFound("The lot was not found.");
+        DemoOrder order = state.Orders.FirstOrDefault(o => o.Id == op.OrderId && o.DeletedAt is null)
+            ?? throw ApiProblemException.NotFound("The lot was not found.");
         if (order.CancelledAt is not null)
         {
             throw ApiProblemException.Rejected(StatusCodes.Status409Conflict, ProblemCodes.OrderCancelled, "Cannot record progress on a cancelled order.");
@@ -1124,18 +1203,44 @@ internal sealed partial class DemoApiHandler
 
     private static void ClearProgress(DemoState state, int lotId)
     {
-        if (!state.Lots.Any(l => l.Id == lotId))
+        DemoLot lot = state.Lots.FirstOrDefault(l => l.Id == lotId)
+            ?? throw ApiProblemException.NotFound("The lot was not found.");
+        DemoOperation op = state.Operations.FirstOrDefault(o => o.Id == lot.OperationId)
+            ?? throw ApiProblemException.NotFound("The lot was not found.");
+        DemoOrder order = state.Orders.FirstOrDefault(o => o.Id == op.OrderId && o.DeletedAt is null)
+            ?? throw ApiProblemException.NotFound("The lot was not found.");
+        if (order.CancelledAt is not null)
         {
-            throw ApiProblemException.NotFound("The lot was not found.");
+            throw ApiProblemException.Rejected(StatusCodes.Status409Conflict, ProblemCodes.OrderCancelled, "Cannot clear progress on a cancelled order.");
         }
 
-        state.LotProgress.Remove(lotId);
+        if (!state.LotProgress.Remove(lotId))
+        {
+            throw ApiProblemException.NotFound("Progress of this lot");
+        }
     }
 
-    private static void GenerateOperationsAndLots(DemoState state, DemoOrder order, DemoRouting routing)
+    private static List<(DemoRoutingStage Stage, int DurationMinutes)> ValidateOrderDurations(DemoRouting routing, int quantity)
+    {
+        List<(DemoRoutingStage Stage, int DurationMinutes)> result = [];
+        foreach (DemoRoutingStage stage in routing.Stages.OrderBy(s => s.SequenceNo))
+        {
+            long minutes = LotDuration.Minutes(stage.SetupMinutes, stage.CycleMinutes, stage.UnitsPerCycle, quantity);
+            if (minutes is <= 0 or > 525_600)
+            {
+                throw ApiProblemException.ValidationFailed("quantity", "This quantity produces a lot longer than one year (525,600 minutes).");
+            }
+
+            result.Add((stage, (int)minutes));
+        }
+
+        return result;
+    }
+
+    private static void GenerateOperationsAndLots(DemoState state, DemoOrder order, DemoRouting routing, List<(DemoRoutingStage Stage, int DurationMinutes)> validatedStages)
     {
         Dictionary<int, int> opBySeq = [];
-        foreach (DemoRoutingStage stage in routing.Stages.OrderBy(s => s.SequenceNo))
+        foreach ((DemoRoutingStage stage, int durationMinutes) in validatedStages)
         {
             int opId = state.NextOperationId++;
             opBySeq[stage.SequenceNo] = opId;
@@ -1156,7 +1261,7 @@ internal sealed partial class DemoApiHandler
                 OperationId = opId,
                 LotNo = 1,
                 Quantity = order.Quantity,
-                DurationMinutes = checked((int)LotDuration.Minutes(stage.SetupMinutes, stage.CycleMinutes, stage.UnitsPerCycle, order.Quantity)),
+                DurationMinutes = durationMinutes,
             });
         }
 
@@ -1186,8 +1291,110 @@ internal sealed partial class DemoApiHandler
 
     private async Task<T> ReadJsonAsync<T>(HttpContext context)
     {
-        T? value = await JsonSerializer.DeserializeAsync<T>(context.Request.Body, _jsonOptions, context.RequestAborted);
-        return value ?? throw ApiProblemException.Rejected(StatusCodes.Status400BadRequest, ProblemCodes.RequestMalformed, "The request body is missing or invalid.");
+        T? value;
+        try
+        {
+            value = await JsonSerializer.DeserializeAsync<T>(context.Request.Body, _jsonOptions, context.RequestAborted);
+        }
+        catch (JsonException)
+        {
+            throw ApiProblemException.Rejected(StatusCodes.Status400BadRequest, ProblemCodes.RequestMalformed, "The request body is not valid JSON.");
+        }
+        catch (NotSupportedException)
+        {
+            throw ApiProblemException.Rejected(StatusCodes.Status400BadRequest, ProblemCodes.RequestMalformed, "The request body is not valid JSON.");
+        }
+
+        if (value is null)
+        {
+            throw ApiProblemException.Rejected(StatusCodes.Status400BadRequest, ProblemCodes.RequestMalformed, "The request body is missing or invalid.");
+        }
+
+        List<ValidationResult> results = [];
+        if (!Validator.TryValidateObject(value, new ValidationContext(value), results, validateAllProperties: true))
+        {
+            Dictionary<string, List<string>> errors = new(StringComparer.Ordinal);
+            foreach (ValidationResult result in results)
+            {
+                string message = result.ErrorMessage ?? "The value is invalid.";
+                string[] members = result.MemberNames.Any() ? [.. result.MemberNames] : ["request"];
+                foreach (string member in members)
+                {
+                    string key = char.ToLowerInvariant(member[0]) + member[1..];
+                    if (!errors.TryGetValue(key, out List<string>? list))
+                    {
+                        list = [];
+                        errors[key] = list;
+                    }
+
+                    list.Add(message);
+                }
+            }
+
+            throw ApiProblemException.ValidationFailed(errors.ToDictionary(e => e.Key, e => (IReadOnlyList<string>)e.Value));
+        }
+
+        return value;
+    }
+
+    private static int? ParseOptionalInt(Microsoft.Extensions.Primitives.StringValues values, string name)
+    {
+        string? raw = values.FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        return int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed)
+            ? parsed
+            : throw ApiProblemException.ValidationFailed(name, $"'{raw}' is not a valid integer.");
+    }
+
+    private static bool? ParseOptionalBool(Microsoft.Extensions.Primitives.StringValues values, string name)
+    {
+        string? raw = values.FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        return bool.TryParse(raw, out bool parsed)
+            ? parsed
+            : throw ApiProblemException.ValidationFailed(name, $"'{raw}' is not a valid boolean.");
+    }
+
+    private static DateOnly? ParseOptionalDateOnly(Microsoft.Extensions.Primitives.StringValues values, string name)
+    {
+        string? raw = values.FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        return DateOnly.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly parsed)
+            ? parsed
+            : throw ApiProblemException.ValidationFailed(name, $"'{raw}' is not a valid date (yyyy-MM-dd).");
+    }
+
+    private static DateTimeOffset? ParseOptionalDateTimeOffset(Microsoft.Extensions.Primitives.StringValues values, string name)
+    {
+        string? raw = values.FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        if (!DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset parsed))
+        {
+            throw ApiProblemException.ValidationFailed(name, $"'{raw}' is not a valid date/time.");
+        }
+
+        if (WholeMinuteTime.RangeErrorOf(parsed, name) is { } rangeError)
+        {
+            throw ApiProblemException.ValidationFailed(name, rangeError);
+        }
+
+        return parsed;
     }
 
     private async Task WriteJsonAsync<T>(HttpContext context, int statusCode, T payload)
@@ -1227,6 +1434,9 @@ internal sealed partial class DemoApiHandler
     [GeneratedRegex(@"^/resources/(\d+)$")]
     private static partial Regex ResourceRoute();
 
+    [GeneratedRegex(@"^/products/(\d+)$")]
+    private static partial Regex ProductRoute();
+
     [GeneratedRegex(@"^/products/(\d+)/routing$")]
     private static partial Regex ProductRoutingRoute();
 
@@ -1245,13 +1455,13 @@ internal sealed partial class DemoApiHandler
     [GeneratedRegex(@"^/lots/(\d+)/progress$")]
     private static partial Regex LotProgressRoute();
 
-    [GeneratedRegex(@"^/versions/(\d+)$")]
+    [GeneratedRegex(@"^/versions/([^/]+)$")]
     private static partial Regex VersionItemRoute();
 
-    [GeneratedRegex(@"^/versions/(\d+)/diff$")]
+    [GeneratedRegex(@"^/versions/([^/]+)/diff$")]
     private static partial Regex VersionDiffRoute();
 
-    [GeneratedRegex(@"^/versions/(\d+)/publish$")]
+    [GeneratedRegex(@"^/versions/([^/]+)/publish$")]
     private static partial Regex VersionPublishRoute();
 
     [GeneratedRegex(@"^/versions/([^/]+)/lots/(\d+)/placement$")]

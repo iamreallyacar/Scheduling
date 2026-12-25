@@ -9,7 +9,7 @@ import { startDemoSession } from '../demo/demoApi';
 import { useDemoStatus } from '../demo/useDemoStatus';
 import { TextField } from '../forms/Fields';
 import { ProblemSummary } from '../forms/ProblemSummary';
-import { returnPathFrom } from './signInLocation';
+import { clearDemoAutoStartSuppression, returnPathFrom } from './signInLocation';
 import { useCurrentUser } from './useCurrentUser';
 
 export function SignInPage() {
@@ -23,6 +23,7 @@ export function SignInPage() {
   const signInMutation = useMutation({
     mutationFn: signIn,
     onSuccess: (user) => {
+      clearDemoAutoStartSuppression();
       forgetAntiforgeryToken();
       queryClient.setQueryData(queryKeys.currentUser, user);
       void queryClient.invalidateQueries({ queryKey: queryKeys.demoStatus });
@@ -33,6 +34,7 @@ export function SignInPage() {
     mutationFn: startDemoSession,
     meta: { skipsQueryRefresh: true },
     onSuccess: (status) => {
+      clearDemoAutoStartSuppression();
       forgetAntiforgeryToken();
       queryClient.setQueryData(queryKeys.demoStatus, status);
       void queryClient.invalidateQueries({ queryKey: queryKeys.currentUser });

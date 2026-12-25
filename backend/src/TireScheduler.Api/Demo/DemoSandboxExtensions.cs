@@ -10,7 +10,10 @@ public static class DemoSandboxExtensions
 {
     public static IServiceCollection AddDemoSandbox(this IServiceCollection services)
     {
-        services.AddOptions<DemoOptions>().BindConfiguration(DemoOptions.SectionName);
+        services.AddOptions<DemoOptions>()
+            .BindConfiguration(DemoOptions.SectionName)
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<DemoOptions>, DemoOptionsValidator>();
         services.AddSingleton<DemoPlantTemplate>();
         services.AddSingleton<DemoSandboxStore>();
         services.AddSingleton<DemoApiHandler>();
@@ -112,7 +115,7 @@ public static class DemoSandboxExtensions
         TimeProvider timeProvider)
     {
         DemoOptions opts = options.Value;
-        if (!opts.Enabled)
+        if (!opts.Enabled || httpContext.User.Identity?.IsAuthenticated == true)
         {
             throw ApiProblemException.NotFound("Demo mode is not enabled.");
         }
@@ -131,7 +134,7 @@ public static class DemoSandboxExtensions
         TimeProvider timeProvider)
     {
         DemoOptions opts = options.Value;
-        if (!opts.Enabled)
+        if (!opts.Enabled || httpContext.User.Identity?.IsAuthenticated == true)
         {
             throw ApiProblemException.NotFound("Demo mode is not enabled.");
         }
@@ -168,15 +171,17 @@ public static class DemoSandboxExtensions
         }
 
         DateTimeOffset realNow = timeProvider.GetUtcNow();
-        DemoState state = sandbox.State;
-        lock (state.SyncRoot)
+        lock (sandbox.SyncRoot)
         {
+            DemoState state = sandbox.State;
+            // Advance & anchor the clock BEFORE clearing EventPaused so paused wall-clock time
+            // is never multiplied by EffectiveMultiplier when toggling Auto-pilot on.
+            DateTimeOffset virtualNow = state.Clock.Update(realNow, request.Speed, request.InteractionPaused);
             if (request.AutoPilot is { } autoPilot)
             {
-                state.EventDirector.ClearEventPauseOnAutoPilotToggle(state, autoPilot);
+                state.EventDirector.ClearEventPauseOnAutoPilotToggle(state, autoPilot, realNow);
             }
 
-            DateTimeOffset virtualNow = state.Clock.Update(realNow, request.Speed, request.InteractionPaused);
             DemoSimulation.AdvanceTo(state, virtualNow);
             state.EventDirector.Advance(state, virtualNow, realNow);
         }
@@ -204,9 +209,9 @@ public static class DemoSandboxExtensions
         }
 
         DateTimeOffset realNow = timeProvider.GetUtcNow();
-        DemoState state = sandbox.State;
-        lock (state.SyncRoot)
+        lock (sandbox.SyncRoot)
         {
+            DemoState state = sandbox.State;
             DateTimeOffset virtualNow = state.AdvanceClock(realNow);
             state.EventDirector.AutoReschedule(state, virtualNow, resumeClock: true);
         }
@@ -234,9 +239,9 @@ public static class DemoSandboxExtensions
         }
 
         DateTimeOffset realNow = timeProvider.GetUtcNow();
-        DemoState state = sandbox.State;
-        lock (state.SyncRoot)
+        lock (sandbox.SyncRoot)
         {
+            DemoState state = sandbox.State;
             state.EventDirector.DismissForManualFix(state);
         }
 
@@ -260,9 +265,9 @@ public static class DemoSandboxExtensions
         DemoEventsResponse? demoEvents = null;
         if (sandbox is not null)
         {
-            DemoState state = sandbox.State;
-            lock (state.SyncRoot)
+            lock (sandbox.SyncRoot)
             {
+                DemoState state = sandbox.State;
                 DateTimeOffset virtualNow = state.AdvanceClock(realNow);
                 clock = new DemoClockResponse
                 {

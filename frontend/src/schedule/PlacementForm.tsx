@@ -102,19 +102,28 @@ export function PlacementForm({ target, versionId = SCHEDULE_VERSION, onClose, r
       <fieldset>
         <legend>Placement</legend>
         <QueryResult query={machines}>
-          {(loadedMachines) => (
-            <SelectField
-              label="Machine"
-              name="resourceId"
-              value={resourceId}
-              onChange={setResourceId}
-              problem={problem}
-              options={[
-                { value: NOTHING_CHOSEN, label: 'Choose a machine' },
-                ...loadedMachines.map((machine) => ({ value: String(machine.id), label: machine.name })),
-              ]}
-            />
-          )}
+          {(loadedMachines) => {
+            const hasCurrentResource =
+              target.placement !== null && loadedMachines.some((machine) => machine.id === target.placement?.resourceId);
+            const inactiveOption =
+              target.placement !== null && !hasCurrentResource
+                ? [{ value: String(target.placement.resourceId), label: `Machine #${String(target.placement.resourceId)} (inactive)` }]
+                : [];
+            return (
+              <SelectField
+                label="Machine"
+                name="resourceId"
+                value={resourceId}
+                onChange={setResourceId}
+                problem={problem}
+                options={[
+                  { value: NOTHING_CHOSEN, label: 'Choose a machine' },
+                  ...inactiveOption,
+                  ...loadedMachines.map((machine) => ({ value: String(machine.id), label: machine.name })),
+                ]}
+              />
+            );
+          }}
         </QueryResult>
         <TextField label="Start" name="plannedStart" type="datetime-local" step={START_GRID_STEP_SECONDS} value={start} onChange={setStart} problem={problem} />
         <p>Planned end: Calculated when saved</p>

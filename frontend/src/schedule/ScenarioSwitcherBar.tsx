@@ -5,6 +5,7 @@ import { createScheduleVersion, deleteScheduleVersion, renameScheduleVersion } f
 import { problemOf } from '../api/problem';
 import { SCHEDULE_VERSION } from '../api/scheduleVersion';
 import { useSignedInUser } from '../auth/signedInUser';
+import { TextField } from '../forms/Fields';
 import { ProblemSummary } from '../forms/ProblemSummary';
 import { ScenarioDiffPanel } from './ScenarioDiffPanel';
 
@@ -42,6 +43,7 @@ export function ScenarioSwitcherBar({ versions, selectedVersionId, selectedVersi
 
   const deleteMutation = useMutation({
     mutationFn: () => deleteScheduleVersion(selectedVersionId),
+    meta: { deletedQueryKey: ['versions', selectedVersionId] },
     onSuccess: () => {
       setMode('none');
       onSelectVersion(SCHEDULE_VERSION);
@@ -74,6 +76,11 @@ export function ScenarioSwitcherBar({ versions, selectedVersionId, selectedVersi
             onSelectVersion(event.target.value);
           }}
         >
+          {selectedVersion === undefined && versions.length > 0 && (
+            <option value={selectedVersionId} disabled>
+              Unknown scenario ({selectedVersionId})
+            </option>
+          )}
           {versions.map((version) => (
             <option key={version.id} value={version.isLive ? SCHEDULE_VERSION : String(version.id)}>
               {version.isLive ? 'Live' : version.name}
@@ -177,10 +184,7 @@ export function ScenarioSwitcherBar({ versions, selectedVersionId, selectedVersi
         >
           <ProblemSummary problem={problem} />
           <div className="scenario-form-fields">
-            <label>
-              Scenario name
-              <input type="text" value={name} onChange={(event) => { setName(event.target.value); }} maxLength={100} required />
-            </label>
+            <TextField label="Scenario name" name="name" value={name} onChange={setName} problem={problem} />
             <label>
               Clone from
               <select value={sourceVersionId} onChange={(event) => { setSourceVersionId(event.target.value); }}>
@@ -220,10 +224,7 @@ export function ScenarioSwitcherBar({ versions, selectedVersionId, selectedVersi
         >
           <ProblemSummary problem={problem} />
           <div className="scenario-form-fields">
-            <label>
-              New name
-              <input type="text" value={name} onChange={(event) => { setName(event.target.value); }} maxLength={100} required />
-            </label>
+            <TextField label="New name" name="name" value={name} onChange={setName} problem={problem} />
             <div className="scenario-form-buttons">
               <button type="submit" className="primary" disabled={renameMutation.isPending}>
                 Save name

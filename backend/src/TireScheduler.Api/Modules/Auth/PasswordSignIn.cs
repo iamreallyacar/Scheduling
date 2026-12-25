@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using TireScheduler.Api.Database;
 using TireScheduler.Api.Errors;
+using TireScheduler.Api.Security;
 
 namespace TireScheduler.Api.Modules.Auth;
 
@@ -14,13 +15,17 @@ internal sealed class PasswordSignIn(
     TimeProvider timeProvider,
     IOptions<AuthOptions> authOptions)
 {
+    private static readonly User DummyUser = new() { Name = "Dummy", Role = UserRole.Viewer, Email = "dummy@invalid.local", UserName = "dummy@invalid.local" };
+    private static readonly Lazy<string> DummyPasswordHash = new(() => new PasswordHasher<User>().HashPassword(DummyUser, "Dummy-Password-Not-Used-1!"));
+
     public async Task<User> VerifyAsync(string email, string password, CancellationToken cancellationToken)
     {
         User? user = await userManager.FindByEmailAsync(email);
         // Unknown email, inactive user and wrong password all get the same answer, so the
-        // answer does not reveal which emails exist.
+        // answer does not reveal which emails exist. Perform a dummy hash check to minimize timing delta.
         if (user is null)
         {
+            userManager.PasswordHasher.VerifyHashedPassword(DummyUser, DummyPasswordHash.Value, password);
             throw InvalidCredentials();
         }
 
@@ -29,12 +34,14 @@ internal sealed class PasswordSignIn(
         await using OpenTransaction transaction = await requestTransaction.BeginAsync(context, cancellationToken);
         if (!await context.LockRowAsync<User>(user.Id, cancellationToken))
         {
+            userManager.PasswordHasher.VerifyHashedPassword(DummyUser, DummyPasswordHash.Value, password);
             throw InvalidCredentials();
         }
 
         await context.Entry(user).ReloadAsync(cancellationToken);
         if (!user.IsActive)
         {
+            userManager.PasswordHasher.VerifyHashedPassword(DummyUser, DummyPasswordHash.Value, password);
             throw InvalidCredentials();
         }
 

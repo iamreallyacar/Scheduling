@@ -4,8 +4,11 @@ using TireScheduler.Api.Modules.MasterData;
 namespace TireScheduler.Api.Modules.Orders;
 
 // Create and change take the same fields.
-public sealed record OrderRequest
+public sealed record OrderRequest : IValidatableObject
 {
+    private static readonly DateOnly MinSupportedDueDate = new(2000, 1, 1);
+    private static readonly DateOnly MaxSupportedDueDate = new(2999, 12, 31);
+
     [Required]
     [StringLength(Order.OrderNoMaxLength)]
     public string OrderNo { get; init; } = string.Empty;
@@ -26,6 +29,16 @@ public sealed record OrderRequest
 
     // Normal when left out.
     public OrderPriority? Priority { get; init; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (DueDate is { } dueDate && (dueDate < MinSupportedDueDate || dueDate > MaxSupportedDueDate))
+        {
+            yield return new ValidationResult(
+                $"Due date must be between {MinSupportedDueDate:yyyy-MM-dd} and {MaxSupportedDueDate:yyyy-MM-dd}.",
+                [nameof(DueDate)]);
+        }
+    }
 }
 
 // The Orders module's view of an order for Queries, which adds the derived values.

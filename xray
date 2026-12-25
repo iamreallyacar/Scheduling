@@ -350,6 +350,9 @@ def analyze_backend() -> dict[str, object]:
             elif "static" in mods.split() and ext_method_used:
                 # Static extension-method holder classes are invoked through their extension methods.
                 continue
+            elif vis == "internal" and len(re.findall(rf"\b{re.escape(type_name)}\b", text)) >= 2:
+                # Internal helper types referenced within their declaring file are not dead code.
+                continue
             elif not type_name.endswith(entrypoint_suffixes):
                 unreferenced_types.append((p, type_name))
 

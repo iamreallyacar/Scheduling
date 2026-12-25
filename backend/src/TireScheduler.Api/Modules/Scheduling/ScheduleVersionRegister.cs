@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using TireScheduler.Api.Database;
 using TireScheduler.Api.Errors;
+using TireScheduler.Api.Modules.MasterData;
+using TireScheduler.Api.Modules.Orders;
 
 namespace TireScheduler.Api.Modules.Scheduling;
 
@@ -8,6 +10,8 @@ namespace TireScheduler.Api.Modules.Scheduling;
 internal sealed class ScheduleVersionRegister(
     SchedulingDbContext context,
     ScheduleVersions versions,
+    IMasterDataLocks masterDataLocks,
+    IOrderLocks orderLocks,
     RequestTransaction requestTransaction)
 {
     private static readonly Dictionary<string, string> FieldByUniqueIndex = new()
@@ -33,6 +37,18 @@ internal sealed class ScheduleVersionRegister(
         int sourceVersionId = await versions.ResolveAsync(sourcePath, cancellationToken);
 
         await using OpenTransaction transaction = await requestTransaction.BeginAsync(context, cancellationToken);
+        // Lock hierarchy: Resources (asc) -> Orders (asc) -> ScheduleVersions (asc).
+        await masterDataLocks.LockEveryResourceAsync(cancellationToken);
+        await orderLocks.LockEveryOrderAsync(cancellationToken);
+        await context.LockRowAsync<ScheduleVersion>(sourceVersionId, cancellationToken);
+
+        bool sourceExists = await context.ScheduleVersions
+            .AnyAsync(version => version.Id == sourceVersionId, cancellationToken);
+        if (!sourceExists)
+        {
+            throw ApiProblemException.NotFound("This schedule version");
+        }
+
         ScheduleVersion created = new() { Name = name, IsLive = false };
         context.ScheduleVersions.Add(created);
         await context.SaveChangesRejectingDuplicatesAsync(FieldByUniqueIndex, cancellationToken);
@@ -77,7 +93,16 @@ internal sealed class ScheduleVersionRegister(
 
     public async Task DeleteAsync(string versionPath, CancellationToken cancellationToken)
     {
-        ScheduleVersion version = await FindAsync(versionPath, cancellationToken);
+        int versionId = await versions.ResolveAsync(versionPath, cancellationToken);
+        await using OpenTransaction transaction = await requestTransaction.BeginAsync(context, cancellationToken);
+        if (!await context.LockRowAsync<ScheduleVersion>(versionId, cancellationToken))
+        {
+            throw ApiProblemException.NotFound("This schedule version");
+        }
+
+        ScheduleVersion version = await context.ScheduleVersions
+            .SingleOrDefaultAsync(candidate => candidate.Id == versionId, cancellationToken)
+            ?? throw ApiProblemException.NotFound("This schedule version");
         if (version.IsLive)
         {
             throw ApiProblemException.Rejected(
@@ -88,6 +113,7 @@ internal sealed class ScheduleVersionRegister(
 
         context.ScheduleVersions.Remove(version);
         await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     private async Task<ScheduleVersion> FindAsync(string versionPath, CancellationToken cancellationToken)

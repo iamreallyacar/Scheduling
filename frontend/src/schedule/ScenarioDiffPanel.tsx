@@ -47,6 +47,7 @@ export function ScenarioDiffPanel({ versionId, onClose, onPublished }: ScenarioD
         liveFingerprint,
         deleteScenarioAfterPublish: deleteAfterPublish,
       }),
+    ...(deleteAfterPublish ? { meta: { deletedQueryKey: ['versions', versionId] } } : {}),
     onSuccess: () => {
       onPublished();
     },
@@ -187,7 +188,7 @@ export function ScenarioDiffPanel({ versionId, onClose, onPublished }: ScenarioD
                 <button
                   type="button"
                   className="primary"
-                  disabled={!diff.canPublish || publishMutation.isPending || isStale}
+                  disabled={!diff.canPublish || publishMutation.isPending || isStale || diffQuery.isFetching}
                   onClick={() => {
                     publishMutation.mutate(diff.liveFingerprint);
                   }}

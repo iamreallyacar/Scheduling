@@ -68,10 +68,14 @@ export function TimelineChart({
   const timeZone = usePlantTimeZone();
   const range: ShownRange = { startMs: Date.parse(timeline.start), endMs: Date.parse(timeline.end) };
   const nowIsShown = range.startMs <= nowMs && nowMs < range.endMs;
-  const r4BoundaryUtc =
-    activeDrag?.item.earliestAllowedStartUtc ??
+  const serverR4Utc =
     dragPreview?.violations.find((violation) => violation.rule === 'R4' && violation.earliestAllowedStart !== null)?.earliestAllowedStart ??
     null;
+  const clientR4Utc = activeDrag?.item.earliestAllowedStartUtc ?? null;
+  const r4BoundaryUtc =
+    serverR4Utc !== null && (clientR4Utc === null || Date.parse(serverR4Utc) > Date.parse(clientR4Utc))
+      ? serverR4Utc
+      : clientR4Utc;
   const r4BoundaryMs = r4BoundaryUtc !== null ? Date.parse(r4BoundaryUtc) : null;
   const r4IsShown = r4BoundaryMs !== null && range.startMs <= r4BoundaryMs && r4BoundaryMs < range.endMs;
 
@@ -174,7 +178,8 @@ function MachineRow({
     dragPreview !== null &&
     dragPreview.lotId === activeDrag.item.lotId &&
     dragPreview.resourceId === resource.id &&
-    dragPreview.plannedStart === activeDrag.snappedStartUtc
+    activeDrag.snappedStartUtc !== null &&
+    Date.parse(dragPreview.plannedStart) === Date.parse(activeDrag.snappedStartUtc)
       ? dragPreview
       : null;
   const ghostEndUtc = matchedPreview?.plannedEnd ?? activeDrag?.ghostEndUtc ?? null;

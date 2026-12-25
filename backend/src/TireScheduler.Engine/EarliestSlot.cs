@@ -28,7 +28,9 @@ public static class EarliestSlot
 
         PlacementContext context = new(index);
         DateTimeOffset searchStart = NextWholeMinute(request.NotBefore);
-        DateTimeOffset searchEnd = searchStart + request.Horizon;
+        DateTimeOffset searchEnd = searchStart > DateTimeOffset.MaxValue - request.Horizon
+            ? DateTimeOffset.MaxValue
+            : searchStart + request.Horizon;
 
         List<(FoundSlot Slot, SnapshotResource Resource)> slots = [];
         foreach (SnapshotResource resource in resources)

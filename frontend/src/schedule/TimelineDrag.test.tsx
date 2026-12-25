@@ -341,8 +341,8 @@ describe('Timeline drag-and-drop', () => {
             body: {
               lotId: 602,
               resourceId: 10,
-              plannedStart: body.plannedStart,
-              plannedEnd: '2026-05-04T13:30:00Z',
+              plannedStart: body.plannedStart.replace('.000Z', '+00:00'),
+              plannedEnd: '2026-05-04T13:30:00+00:00',
               isValid: false,
               violations: [
                 {
@@ -361,8 +361,8 @@ describe('Timeline drag-and-drop', () => {
           body: {
             lotId: 602,
             resourceId: 20,
-            plannedStart: body.plannedStart,
-            plannedEnd: '2026-05-04T15:30:00Z',
+            plannedStart: body.plannedStart.replace('.000Z', '+00:00'),
+            plannedEnd: '2026-05-04T15:30:00+00:00',
             isValid: true,
             violations: [],
           },

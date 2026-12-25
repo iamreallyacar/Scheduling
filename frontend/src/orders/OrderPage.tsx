@@ -9,6 +9,7 @@ import { useSignedInUser } from '../auth/signedInUser';
 import { PlantTime } from '../calendar/PlantTime';
 import { ProblemSummary } from '../forms/ProblemSummary';
 import { QueryResult } from '../forms/QueryResult';
+import { useDemoInteractionPause } from '../demo/demoClockContext';
 import { PlacementForm } from '../schedule/PlacementForm';
 import type { PlacementTarget } from '../schedule/placementTarget';
 import { NotFoundPage } from '../shell/NotFoundPage';
@@ -43,6 +44,8 @@ function LoadedOrder({ order }: { order: OrderResponse }) {
   const [isEditing, setIsEditing] = useState(false);
   const [lotInForm, setLotInForm] = useState<PlacementTarget | null>(null);
   const [lotInProgressForm, setLotInProgressForm] = useState<ProgressTarget | null>(null);
+
+  useDemoInteractionPause(lotInForm !== null);
   const [isReviewingProposal, setIsReviewingProposal] = useState(false);
   const navigate = useNavigate();
 

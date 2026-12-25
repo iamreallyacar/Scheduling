@@ -41,6 +41,11 @@ internal sealed class PlacementRegister(
         }
 
         OrderSchedulingFacts order = await LockOrderOfLotAsync(orderId, lotId, cancellationToken);
+        if (!await context.LockRowAsync<ScheduleVersion>(versionId, cancellationToken))
+        {
+            throw VersionNotFound();
+        }
+
         ScheduleSnapshot snapshot = await snapshots.ForOrderOnResourceAsync(versionId, order, resourceId, cancellationToken);
         PlacementCheck check = PlacementRules.Validate(snapshot, new PlacementRequest(lotId, resourceId, plannedStart));
         if (!check.IsAccepted)
@@ -126,6 +131,11 @@ internal sealed class PlacementRegister(
         OrderSchedulingFacts order = await orderLocks.LockOrderAsync(orderId, cancellationToken)
             ? await orders.FindSchedulingFactsAsync(orderId, cancellationToken) ?? throw OrderNotFound()
             : throw OrderNotFound();
+        if (!await context.LockRowAsync<ScheduleVersion>(versionId, cancellationToken))
+        {
+            throw VersionNotFound();
+        }
+
         ScheduleSnapshot snapshot = await snapshots.ForOrderAsync(versionId, order, cancellationToken);
         HashSet<int> lotTypeIds = [.. order.Lots.Select(lot => lot.ResourceTypeId)];
         // A resource added or an order changed since the locks were taken would let the search use
@@ -199,6 +209,11 @@ internal sealed class PlacementRegister(
 
         await using OpenTransaction transaction = await requestTransaction.BeginAsync(context, cancellationToken);
         OrderSchedulingFacts order = await LockOrderOfLotAsync(orderId, lotId, cancellationToken);
+        if (!await context.LockRowAsync<ScheduleVersion>(versionId, cancellationToken))
+        {
+            throw VersionNotFound();
+        }
+
         Placement placement = await FindAsync(versionId, lotId, cancellationToken)
             ?? throw ApiProblemException.NotFound("A placement of this lot in this version");
         ScheduleSnapshot snapshot = await snapshots.ForOrderOnResourceAsync(versionId, order, placement.ResourceId, cancellationToken);
@@ -227,4 +242,6 @@ internal sealed class PlacementRegister(
         context.Placements.SingleOrDefaultAsync(placement => placement.VersionId == versionId && placement.LotId == lotId, cancellationToken);
 
     private static ApiProblemException LotNotFound() => ApiProblemException.NotFound("This lot");
+
+    private static ApiProblemException VersionNotFound() => ApiProblemException.NotFound("This schedule version");
 }

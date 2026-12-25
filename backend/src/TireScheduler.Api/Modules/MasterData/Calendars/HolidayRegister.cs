@@ -18,7 +18,13 @@ internal sealed class HolidayRegister(MasterDataDbContext context, RequestTransa
 
     public async Task<HolidayResponse> CreateAsync(HolidayRequest request, CancellationToken cancellationToken)
     {
-        Holiday holiday = new() { Date = request.Date.Validated(), Name = request.Name.Trim() };
+        DateOnly date = request.Date.Validated();
+        if (WholeMinuteTime.DateErrorOf(date, "date") is { } dateError)
+        {
+            throw ApiProblemException.ValidationFailed("date", dateError);
+        }
+
+        Holiday holiday = new() { Date = date, Name = request.Name.Trim() };
         await using OpenTransaction transaction = await requestTransaction.BeginAsync(context, cancellationToken);
         await workingTimeChange.LockEveryResourceAsync(cancellationToken);
         context.Holidays.Add(holiday);

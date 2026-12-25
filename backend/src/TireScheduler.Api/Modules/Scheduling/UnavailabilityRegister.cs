@@ -48,11 +48,17 @@ internal sealed class UnavailabilityRegister(
         return UnavailabilityResponses.ToResponse(unavailability);
     }
 
-    // No resource lock: the resource keeps this unavailability, so it cannot be deleted meanwhile.
+    // Lock the resource first (same order as CreateAsync and PlaceAsync) so concurrent
+    // placement/publish writes serialize cleanly against unavailability edits.
     public async Task<UnavailabilityResponse> UpdateAsync(int resourceId, int unavailabilityId, UnavailabilityRequest request, CancellationToken cancellationToken)
     {
         CheckedValues values = Check(request);
         await using OpenTransaction transaction = await requestTransaction.BeginAsync(context, cancellationToken);
+        if (!await masterDataLocks.LockResourceAsync(resourceId, cancellationToken))
+        {
+            throw MachineNotFound();
+        }
+
         Unavailability unavailability = await LockAsync(resourceId, unavailabilityId, cancellationToken);
         values.ApplyTo(unavailability);
         await context.SaveChangesAsync(cancellationToken);

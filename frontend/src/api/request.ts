@@ -9,6 +9,7 @@ interface EndpointData {
   path?: Record<string, string | number> | undefined;
   query?: Record<string, string | number | boolean | readonly string[] | undefined> | undefined;
   body?: unknown;
+  signal?: AbortSignal | undefined;
 }
 
 // The token belongs to the session (see AntiforgeryProtection in the API), so it is fetched
@@ -28,6 +29,9 @@ export function forgetAntiforgeryToken(): void {
 export async function requestApi<TResponse>(method: HttpMethod, data: EndpointData): Promise<TResponse> {
   const headers = new Headers({ Accept: 'application/json' });
   const init: RequestInit = { method, headers, credentials: 'same-origin' };
+  if (data.signal !== undefined) {
+    init.signal = data.signal;
+  }
   if (data.body !== undefined) {
     headers.set('Content-Type', 'application/json');
     init.body = JSON.stringify(data.body);
@@ -41,6 +45,9 @@ export async function requestApi<TResponse>(method: HttpMethod, data: EndpointDa
   try {
     response = await fetch(buildUrl(data), init);
   } catch (error) {
+    if (data.signal?.aborted) {
+      throw error;
+    }
     // fetch rejects only when no answer arrived at all.
     throw new ApiProblemError(unreachableServerProblem(), { cause: error });
   }

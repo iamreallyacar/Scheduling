@@ -191,9 +191,6 @@ function ScheduleContent({ versionId, nowMs, firstDay, zoom, ...rangeActions }: 
 
   const { preview: dragPreview, previewError: dragPreviewError } = useDragPreview(versionId, activeDrag);
 
-  // Automatically pause the virtual factory clock while dragging or editing a placement in the drawer.
-  useDemoInteractionPause(activeDrag !== null || lotInForm !== null || dropMutation.isPending);
-
   const { pendingRushOrder, focusedLotId, clearFocusLot } = useDemoClock();
   const isLiveVersion = versionId === SCHEDULE_VERSION;
   const rushProposedBars = useMemo<readonly ProposedTimelineBar[]>(() => {
@@ -214,9 +211,15 @@ function ScheduleContent({ versionId, nowMs, firstDay, zoom, ...rangeActions }: 
       return null;
     }
     const bar = barsOf(timelineView.timeline.data).find((b) => b.placement.lotId === focusedLotId);
-    return bar !== undefined ? placementTargetOf(bar.placement, bar.resource.id) : null;
+    if (!bar?.placement.actions.canChangePlacement) {
+      return null;
+    }
+    return placementTargetOf(bar.placement, bar.resource.id);
   }, [canPlan, focusedLotId, timelineView.timeline.data]);
   const activeLotInForm = lotInForm ?? focusedTarget;
+
+  // Automatically pause the virtual factory clock while dragging or editing a placement in the drawer.
+  useDemoInteractionPause(activeDrag !== null || activeLotInForm !== null || dropMutation.isPending);
 
   const dropProblem = problemOf(dropMutation.error);
   const dropError = dropProblem !== null && failedDropLabel !== null ? { label: failedDropLabel, problem: dropProblem } : null;

@@ -24,7 +24,7 @@ internal sealed class OrderViewReader(IOrderReader orders, IPlacementReader plac
             StatusOf(order, livePlacements, actuals),
             IsLate(order, livePlacements, actuals, clock.GetUtcNow()),
             OrderProgressRules.Measure(operations),
-            OrderActionRules.Derive(order.CancelledAt),
+            OrderActionRules.Derive(order.CancelledAt, hasUnplacedLot: order.LotIds.Any(lotId => !livePlacements.ContainsKey(lotId))),
             operations,
             details.Dependencies);
     }
@@ -91,9 +91,10 @@ internal sealed class OrderViewReader(IOrderReader orders, IPlacementReader plac
 
         IReadOnlyList<OrderSummary> candidates = await orders.ListAllAsync(request.Criteria, cancellationToken);
         List<OrderSummaryResponse> matching = (await SummarizeAsync(ScheduleVersionAlias.Live, candidates, now, cancellationToken)).Where(request.Matches).ToList();
+        long offset = (long)(request.Page - 1) * request.PageSize;
         return new OrderPageResponse
         {
-            Items = matching.Skip((request.Page - 1) * request.PageSize).Take(request.PageSize).ToList(),
+            Items = offset >= matching.Count ? [] : matching.Skip((int)offset).Take(request.PageSize).ToList(),
             Page = request.Page,
             PageSize = request.PageSize,
             TotalCount = matching.Count,

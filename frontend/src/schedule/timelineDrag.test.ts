@@ -22,6 +22,14 @@ describe('snapUtcToPlantQuarterHour', () => {
     // Asia/Kolkata is UTC+05:30: 02:38Z is 08:08 local -> snaps to 08:15 local -> 02:45Z
     expect(snapUtcToPlantQuarterHour(Date.parse('2026-05-04T02:38:00.000Z'), 'Asia/Kolkata')).toBe('2026-05-04T02:45:00.000Z');
   });
+
+  it('preserves the second occurrence during DST fall-back without jumping an hour backwards', () => {
+    // Europe/Berlin falls back on 2026-10-25 at 03:00+02:00 -> 02:00+01:00 (01:00Z).
+    // 01:08Z is 02:08+01:00 (second occurrence) -> must snap to 01:15Z (02:15+01:00), not 00:15Z.
+    expect(snapUtcToPlantQuarterHour(Date.parse('2026-10-25T01:08:00.000Z'), 'Europe/Berlin')).toBe('2026-10-25T01:15:00.000Z');
+    // 00:08Z is 02:08+02:00 (first occurrence) -> snaps to 00:15Z (02:15+02:00).
+    expect(snapUtcToPlantQuarterHour(Date.parse('2026-10-25T00:08:00.000Z'), 'Europe/Berlin')).toBe('2026-10-25T00:15:00.000Z');
+  });
 });
 
 describe('pointerXToInstantMs', () => {

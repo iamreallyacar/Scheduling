@@ -372,11 +372,17 @@ public sealed class DemoVirtualClockTests
                 }
             }
 
-            // Before any injected unavailability, live schedule must have zero R1-R8 conflicts
+            // Live schedule must never violate non-R3 rules (R1, R2, R4, R6, R8); R3 conflicts are
+            // only allowed after an unavailability has been injected into the chaos run.
+            IReadOnlyList<PlacementConflict> conflicts = PlacementRules.FindConflicts(state.BuildSnapshot(DemoState.LiveVersionId));
             if (!injectedUnavailability)
             {
-                IReadOnlyList<PlacementConflict> conflicts = PlacementRules.FindConflicts(state.BuildSnapshot(DemoState.LiveVersionId));
                 Assert.Empty(conflicts);
+            }
+            else
+            {
+                Assert.All(conflicts, conflict =>
+                    Assert.All(conflict.Violations, violation => Assert.Equal("R3", violation.Rule)));
             }
 
             // Machine status precedence check: Down > Maintenance > Running > Idle

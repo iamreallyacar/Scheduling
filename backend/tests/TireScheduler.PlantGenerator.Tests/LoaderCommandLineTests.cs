@@ -90,5 +90,15 @@ public sealed class LoaderCommandLineTests
         Assert.Contains("yes", failure.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("9999-12-31")]
+    [InlineData("1999-12-31")]
+    public void Start_date_outside_supported_years_fails_with_usage_error(string badDate)
+    {
+        LoaderUsageException failure = Assert.Throws<LoaderUsageException>(() => Parse(["--preset", "small", "--start", badDate]));
+
+        Assert.Contains("--start", failure.Message, StringComparison.Ordinal);
+    }
+
     private static LoaderSettings Parse(string[] arguments) => LoaderCommandLine.Parse(arguments, SignInSettings.GetValueOrDefault, Wednesday);
 }

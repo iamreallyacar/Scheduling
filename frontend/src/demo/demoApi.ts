@@ -38,7 +38,7 @@ export interface DemoFactoryEventResponse {
   conflictCount: number;
 }
 
-export interface DemoProposalLot {
+interface DemoProposalLot {
   lotId: number;
   lotNo: number;
   sequenceNo: number;
@@ -65,7 +65,7 @@ export interface DemoPendingConflictResponse {
   autoPilotResolving: boolean;
 }
 
-export interface DemoEventsResponse {
+interface DemoEventsResponse {
   autoPilot: boolean;
   events: DemoFactoryEventResponse[];
   pendingRushOrder: DemoPendingRushOrderResponse | null;

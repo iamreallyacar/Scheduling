@@ -21,8 +21,9 @@ internal static class LotActionRules
     };
 }
 
-// The order's cancelled state decides, as R8 rejects every lot of a cancelled order.
+// The order's cancelled state and whether any lot is unplaced decide whether ASAP scheduling applies.
 internal static class OrderActionRules
 {
-    public static OrderActionsResponse Derive(DateTimeOffset? cancelledAt) => new() { CanScheduleAsap = cancelledAt is null };
+    public static OrderActionsResponse Derive(DateTimeOffset? cancelledAt, bool hasUnplacedLot) =>
+        new() { CanScheduleAsap = cancelledAt is null && hasUnplacedLot };
 }

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { problemOf } from '../api/problem';
 import { isCurrentUserQuery, isDemoStatusQuery, queryKeys } from '../api/queryKeys';
 import { forgetAntiforgeryToken } from '../api/request';
-import { SIGN_IN_PATH } from '../auth/signInLocation';
+import { SIGN_IN_PATH, suppressDemoAutoStart } from '../auth/signInLocation';
 import { useCalendars } from '../calendar/calendarQueries';
 import { DISPLAY_LOCALE } from '../calendar/plantClock';
 import { ProblemSummary } from '../forms/ProblemSummary';
@@ -69,6 +69,7 @@ export function DemoBar({ idleTimeoutMinutes }: DemoBarProps) {
     mutationFn: exitDemoSession,
     meta: { skipsQueryRefresh: true },
     onSuccess: () => {
+      suppressDemoAutoStart();
       forgetAntiforgeryToken();
       queryClient.setQueryData(queryKeys.demoStatus, (prev: { idleTimeoutMinutes: number; maxSessions: number } | undefined) => ({
         enabled: true,

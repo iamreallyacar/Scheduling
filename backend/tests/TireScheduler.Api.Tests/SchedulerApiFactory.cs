@@ -16,7 +16,8 @@ public sealed class SchedulerApiFactory(
     bool cookiesRequireHttps = true,
     string? plantTimeZone = SchedulerApiFactory.DefaultPlantTimeZone,
     Action<IServiceCollection>? replaceServices = null,
-    string? webRootPath = null)
+    string? webRootPath = null,
+    bool demoEnabled = false)
     : WebApplicationFactory<Program>
 {
     // The plant time zone of acceptance-criteria.md section 1.
@@ -40,6 +41,7 @@ public sealed class SchedulerApiFactory(
         }
 
         builder.UseSetting("Security:CookiesRequireHttps", cookiesRequireHttps.ToString());
+        builder.UseSetting("Demo:Enabled", demoEnabled.ToString());
         if (plantTimeZone is not null)
         {
             builder.UseSetting("Plant:TimeZone", plantTimeZone);

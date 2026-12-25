@@ -32,10 +32,16 @@ internal sealed class EarliestSlotSearch(
         }
 
         int horizonDays = options.Value.SearchHorizonDays;
+        DateTimeOffset searchStart = (notBefore ?? clock.GetUtcNow()).ToUniversalTime();
+        if (WholeMinuteTime.RangeErrorOf(searchStart, "notBefore") is { } rangeError)
+        {
+            throw ApiProblemException.ValidationFailed("notBefore", rangeError);
+        }
+
         EarliestSlotResult result = EarliestSlot.Find(snapshot, new EarliestSlotRequest(
             lotId,
             resourceId is { } searchedId ? [searchedId] : null,
-            (notBefore ?? clock.GetUtcNow()).ToUniversalTime(),
+            searchStart,
             TimeSpan.FromDays(horizonDays)));
         if (result.Violations.Count > 0)
         {

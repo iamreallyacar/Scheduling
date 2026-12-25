@@ -24,7 +24,10 @@ internal sealed class OrderReader(OrdersDbContext context, IMasterDataReader mas
 
         IQueryable<Order> orders = await MatchingAsync(criteria, cancellationToken);
         int totalCount = await orders.CountAsync(cancellationToken);
-        List<Order> pageOfOrders = await orders.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
+        long offset = (long)(page - 1) * pageSize;
+        List<Order> pageOfOrders = offset >= totalCount
+            ? []
+            : await orders.Skip((int)offset).Take(pageSize).ToListAsync(cancellationToken);
         return new OrderSummaryPage
         {
             Items = await SummarizeAsync(pageOfOrders, cancellationToken),

@@ -66,6 +66,14 @@ internal static class DemoSchedulingHandler
             });
         }
 
+        if (name.Length > 100)
+        {
+            throw ApiProblemException.ValidationFailed(new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["name"] = ["The name must be 100 characters or fewer."],
+            });
+        }
+
         if (state.Versions.Any(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase)))
         {
             throw ApiProblemException.Rejected(StatusCodes.Status409Conflict, ProblemCodes.ConflictDuplicate, $"A schedule version named '{name}' already exists.");
@@ -96,6 +104,9 @@ internal static class DemoSchedulingHandler
         return ToVersionResponse(version);
     }
 
+    public static ScheduleVersionResponse RenameVersion(DemoState state, string rawVersionId, RenameScheduleVersionRequest request) =>
+        RenameVersion(state, ResolveVersionId(state, rawVersionId), request);
+
     public static ScheduleVersionResponse RenameVersion(DemoState state, int versionId, RenameScheduleVersionRequest request)
     {
         DemoScheduleVersion version = FindVersion(state, versionId);
@@ -113,6 +124,14 @@ internal static class DemoSchedulingHandler
             });
         }
 
+        if (name.Length > 100)
+        {
+            throw ApiProblemException.ValidationFailed(new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["name"] = ["The name must be 100 characters or fewer."],
+            });
+        }
+
         if (state.Versions.Any(v => v.Id != version.Id && string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase)))
         {
             throw ApiProblemException.Rejected(StatusCodes.Status409Conflict, ProblemCodes.ConflictDuplicate, $"A schedule version named '{name}' already exists.");
@@ -121,6 +140,9 @@ internal static class DemoSchedulingHandler
         version.Name = name;
         return ToVersionResponse(version);
     }
+
+    public static void DeleteVersion(DemoState state, string rawVersionId) =>
+        DeleteVersion(state, ResolveVersionId(state, rawVersionId));
 
     public static void DeleteVersion(DemoState state, int versionId)
     {
@@ -134,6 +156,9 @@ internal static class DemoSchedulingHandler
         state.Versions.Remove(version);
     }
 
+    public static ScenarioDiffResponse GetDiff(DemoState state, string rawVersionId, DateTimeOffset now) =>
+        GetDiff(state, ResolveVersionId(state, rawVersionId), now);
+
     public static ScenarioDiffResponse GetDiff(DemoState state, int versionId, DateTimeOffset now)
     {
         DemoScheduleVersion scenario = FindVersion(state, versionId);
@@ -144,6 +169,9 @@ internal static class DemoSchedulingHandler
 
         return BuildDiff(state, scenario, now);
     }
+
+    public static PublishScheduleVersionResponse Publish(DemoState state, string rawVersionId, PublishScheduleVersionRequest request, DateTimeOffset now) =>
+        Publish(state, ResolveVersionId(state, rawVersionId), request, now);
 
     public static PublishScheduleVersionResponse Publish(DemoState state, int versionId, PublishScheduleVersionRequest request, DateTimeOffset now)
     {
@@ -245,6 +273,11 @@ internal static class DemoSchedulingHandler
             state.Placements.Add(existing);
         }
 
+        if (versionId == DemoState.LiveVersionId)
+        {
+            state.EventDirector.ReconcileConflicts(state);
+        }
+
         return new LotPlacementResponse
         {
             LotId = existing.LotId,
@@ -269,6 +302,10 @@ internal static class DemoSchedulingHandler
         }
 
         state.Placements.Remove(existing);
+        if (versionId == DemoState.LiveVersionId)
+        {
+            state.EventDirector.ReconcileConflicts(state);
+        }
     }
 
     public static PlacementPreviewResponse PreviewPlacement(DemoState state, string rawVersionId, int lotId, LotPlacementRequest request)
@@ -460,66 +497,74 @@ internal static class DemoSchedulingHandler
         }
 
         DateTimeOffset start = EnsureWholeMinute(notBefore, "notBefore");
-        HashSet<int> orderOpIds = state.Operations.Where(o => o.OrderId == order.Id).Select(o => o.Id).ToHashSet();
-        HashSet<int> orderLotIds = state.Lots.Where(l => orderOpIds.Contains(l.OperationId)).Select(l => l.Id).ToHashSet();
+        List<DemoOperation> ops = state.Operations.Where(o => o.OrderId == order.Id).OrderBy(o => o.SequenceNo).ToList();
+        Dictionary<int, DemoOperation> opById = ops.ToDictionary(o => o.Id);
+        List<int> orderLotIds = state.Lots
+            .Where(l => opById.ContainsKey(l.OperationId))
+            .OrderBy(l => opById[l.OperationId].SequenceNo)
+            .ThenBy(l => l.LotNo)
+            .Select(l => l.Id)
+            .ToList();
+        HashSet<int> orderLotIdSet = [.. orderLotIds];
+
+        List<(int LotId, int ResourceId, DateTimeOffset PlannedStart)> sent = [];
+        HashSet<int> seenLotIds = [];
+        for (int i = 0; i < request.Placements.Count; i++)
+        {
+            ProposedPlacementRequest item = request.Placements[i];
+            if (item.LotId is not { } lotId || item.ResourceId is not { } resourceId || item.PlannedStart is not { } itemStart)
+            {
+                throw ApiProblemException.ValidationFailed(new Dictionary<string, IReadOnlyList<string>>
+                {
+                    ["placements"] = ["Each placement requires lotId, resourceId, and plannedStart."],
+                });
+            }
+
+            if (!orderLotIdSet.Contains(lotId))
+            {
+                throw ApiProblemException.ValidationFailed($"placements[{i}].lotId", "This lot is not a lot of this order.");
+            }
+
+            if (!seenLotIds.Add(lotId))
+            {
+                throw ApiProblemException.ValidationFailed($"placements[{i}].lotId", "This lot is given more than once.");
+            }
+
+            DateTimeOffset plannedStart = EnsureWholeMinute(itemStart, $"placements[{i}].plannedStart");
+            sent.Add((lotId, resourceId, plannedStart));
+        }
+
+        ScheduleSnapshot snapshot = state.BuildSnapshot(versionId);
+        OrderProposal proposal = ScheduleOrderAsap.Propose(snapshot, new OrderProposalRequest(orderLotIds, start, TimeSpan.FromDays(SearchHorizonDays)));
+        if (proposal.Violations.Count > 0)
+        {
+            throw RuleViolationProblems.Rejection(proposal.Violations);
+        }
+
+        HashSet<(int LotId, int ResourceId, DateTimeOffset PlannedStart)> proposed =
+            [.. proposal.Placements.Select(p => (p.LotId, p.ResourceId, p.PlannedStart))];
+        if (proposal.LotWithoutSlot is not null || proposed.Count != sent.Count || !proposed.SetEquals(sent))
+        {
+            throw ApiProblemException.Rejected(
+                StatusCodes.Status409Conflict,
+                ProblemCodes.ProposalStale,
+                "The schedule or the order changed since this proposal was made, so nothing was saved. Ask for a proposal again.");
+        }
 
         List<DemoPlacement> added = [];
-        try
+        foreach (ProposedPlacement placement in proposal.Placements)
         {
-            foreach (ProposedPlacementRequest item in request.Placements)
+            DemoPlacement created = new()
             {
-                if (item.LotId is not { } lotId || item.ResourceId is not { } resourceId || item.PlannedStart is not { } itemStart)
-                {
-                    throw ApiProblemException.ValidationFailed(new Dictionary<string, IReadOnlyList<string>>
-                    {
-                        ["placements"] = ["Each placement requires lotId, resourceId, and plannedStart."],
-                    });
-                }
-
-                if (!orderLotIds.Contains(lotId))
-                {
-                    throw ApiProblemException.Rejected(StatusCodes.Status409Conflict, ProblemCodes.ProposalStale, "A proposed lot no longer belongs to this order.");
-                }
-
-                if (state.Placements.Any(p => p.VersionId == versionId && p.LotId == lotId))
-                {
-                    throw ApiProblemException.Rejected(StatusCodes.Status409Conflict, ProblemCodes.ProposalStale, "One or more lots in the proposal were already placed. Recalculate the proposal.");
-                }
-
-                DateTimeOffset plannedStart = EnsureWholeMinute(itemStart, "plannedStart");
-                if (plannedStart < start)
-                {
-                    throw ApiProblemException.Rejected(StatusCodes.Status409Conflict, ProblemCodes.ProposalStale, "The proposal is stale relative to notBefore.");
-                }
-
-                ScheduleSnapshot snapshot = state.BuildSnapshot(versionId);
-                PlacementCheck check = PlacementRules.Validate(snapshot, new PlacementRequest(lotId, resourceId, plannedStart));
-                if (!check.IsAccepted || check.PlannedEnd is not { } plannedEnd)
-                {
-                    throw ApiProblemException.Rejected(StatusCodes.Status409Conflict, ProblemCodes.ProposalStale, "The schedule changed since the proposal was generated. Recalculate the proposal.");
-                }
-
-                DemoPlacement created = new()
-                {
-                    Id = state.NextPlacementId++,
-                    VersionId = versionId,
-                    LotId = lotId,
-                    ResourceId = resourceId,
-                    PlannedStart = plannedStart,
-                    PlannedEnd = plannedEnd,
-                };
-                state.Placements.Add(created);
-                added.Add(created);
-            }
-        }
-        catch
-        {
-            foreach (DemoPlacement p in added)
-            {
-                state.Placements.Remove(p);
-            }
-
-            throw;
+                Id = state.NextPlacementId++,
+                VersionId = versionId,
+                LotId = placement.LotId,
+                ResourceId = placement.ResourceId,
+                PlannedStart = placement.PlannedStart,
+                PlannedEnd = placement.PlannedEnd,
+            };
+            state.Placements.Add(created);
+            added.Add(created);
         }
 
         return added.Select(p => new LotPlacementResponse
@@ -652,11 +697,22 @@ internal static class DemoSchedulingHandler
 
     public static TimelineResponse GetTimeline(DemoState state, string rawVersionId, DateOnly? from, int? days, DateTimeOffset now)
     {
-        int versionId = ResolveVersionId(state, rawVersionId);
         DateOnly startDate = from ?? PlantTime.DateOf(now, state.Calendar.TimeZone);
         int spanDays = Math.Clamp(days ?? 14, 1, 31);
+        return GetTimelineRange(state, rawVersionId, startDate, startDate.AddDays(spanDays - 1), now);
+    }
+
+    public static TimelineResponse GetTimelineByRange(DemoState state, string rawVersionId, DateOnly? from, DateOnly? to, DateTimeOffset now)
+    {
+        TimelineRange range = TimelineRange.Check(from, to);
+        return GetTimelineRange(state, rawVersionId, range.From, range.To, now);
+    }
+
+    private static TimelineResponse GetTimelineRange(DemoState state, string rawVersionId, DateOnly startDate, DateOnly endDate, DateTimeOffset now)
+    {
+        int versionId = ResolveVersionId(state, rawVersionId);
         DateTimeOffset startUtc = PlantTime.StartOfDay(startDate, state.Calendar.TimeZone);
-        DateTimeOffset endUtc = PlantTime.EndOfDay(startDate.AddDays(spanDays - 1), state.Calendar.TimeZone);
+        DateTimeOffset endUtc = PlantTime.EndOfDay(endDate, state.Calendar.TimeZone);
 
         SnapshotCalendar calendar = state.SnapshotCalendar;
         IReadOnlySet<DateOnly> holidays = state.HolidayDates;
@@ -1040,7 +1096,7 @@ internal static class DemoSchedulingHandler
                 continue;
             }
 
-            bool mismatch = lp is null || sp is null || lp.ResourceId != sp.ResourceId || lp.PlannedStart != sp.PlannedStart;
+            bool mismatch = lp is null || sp is null || lp.ResourceId != sp.ResourceId || lp.PlannedStart != sp.PlannedStart || lp.PlannedEnd != sp.PlannedEnd;
             if (!mismatch)
             {
                 continue;
@@ -1126,6 +1182,13 @@ internal static class DemoSchedulingHandler
             sb.Append(p.LotId).Append(':').Append(p.ResourceId).Append(':').Append(p.PlannedStart.UtcTicks).Append(':').Append(p.PlannedEnd.UtcTicks).Append('|');
         }
 
+        sb.Append("#progress:");
+        foreach (KeyValuePair<int, DemoLotProgress> entry in state.LotProgress.OrderBy(e => e.Key))
+        {
+            string progState = entry.Value.ActualEnd is not null ? "Completed" : "InProgress";
+            sb.Append(entry.Key).Append(':').Append(progState).Append('|');
+        }
+
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()));
         return Convert.ToHexStringLower(hash)[..16];
     }
@@ -1134,9 +1197,18 @@ internal static class DemoSchedulingHandler
         state.Versions.FirstOrDefault(v => v.Id == versionId)
         ?? throw ApiProblemException.NotFound("The schedule version was not found.");
 
-    private static DemoLot FindActiveLot(DemoState state, int lotId) =>
-        state.Lots.FirstOrDefault(l => l.Id == lotId)
-        ?? throw ApiProblemException.NotFound("The lot was not found.");
+    private static DemoLot FindActiveLot(DemoState state, int lotId)
+    {
+        DemoLot lot = state.Lots.FirstOrDefault(l => l.Id == lotId)
+            ?? throw ApiProblemException.NotFound("The lot was not found.");
+        DemoOperation? op = state.Operations.FirstOrDefault(o => o.Id == lot.OperationId);
+        if (op is null || !state.Orders.Any(o => o.Id == op.OrderId && o.DeletedAt is null))
+        {
+            throw ApiProblemException.NotFound("The lot was not found.");
+        }
+
+        return lot;
+    }
 
     private static ScheduleVersionResponse ToVersionResponse(DemoScheduleVersion version) => new()
     {

@@ -5,6 +5,7 @@ import { problemOf } from '../api/problem';
 import { isCurrentUserQuery, isDemoStatusQuery, queryKeys } from '../api/queryKeys';
 import { forgetAntiforgeryToken } from '../api/request';
 import { useSignedInUser } from '../auth/signedInUser';
+import { suppressDemoAutoStart } from '../auth/signInLocation';
 import { PlantTimeZoneProvider } from '../calendar/PlantTimeZoneProvider';
 import { DemoBar } from '../demo/DemoBar';
 import { DemoClockProvider } from '../demo/DemoClockProvider';
@@ -25,6 +26,7 @@ export function AppShell() {
     mutationFn: signOut,
     meta: { skipsQueryRefresh: true },
     onSuccess: () => {
+      suppressDemoAutoStart();
       forgetAntiforgeryToken();
       queryClient.setQueryData(queryKeys.currentUser, null);
       // Nothing loaded for this user may be shown to the next one.

@@ -58,6 +58,11 @@ internal sealed class WorkingTime
                 remaining -= periodEnd - from;
                 workedUntil = periodEnd;
             }
+
+            if (date == DateOnly.MaxValue)
+            {
+                return null;
+            }
         }
     }
 
@@ -65,8 +70,11 @@ internal sealed class WorkingTime
     public IReadOnlyList<WorkingPeriod> PeriodsBetween(DateTimeOffset rangeStart, DateTimeOffset rangeEnd)
     {
         // Periods of the neighbouring days can reach across local midnight when it occurs twice.
-        DateOnly firstDate = PlantTime.LocalDate(rangeStart, zone).AddDays(-1);
-        int dayCount = PlantTime.LocalDate(rangeEnd, zone).AddDays(1).DayNumber - firstDate.DayNumber + 1;
+        DateOnly startLocalDate = PlantTime.LocalDate(rangeStart, zone);
+        DateOnly endLocalDate = PlantTime.LocalDate(rangeEnd, zone);
+        DateOnly firstDate = startLocalDate > DateOnly.MinValue ? startLocalDate.AddDays(-1) : DateOnly.MinValue;
+        DateOnly lastDate = endLocalDate < DateOnly.MaxValue ? endLocalDate.AddDays(1) : DateOnly.MaxValue;
+        int dayCount = lastDate.DayNumber - firstDate.DayNumber + 1;
         IEnumerable<(DateTimeOffset Start, DateTimeOffset End)> periods = Enumerable.Range(0, dayCount)
             .SelectMany(dayOffset => PeriodsOn(firstDate.AddDays(dayOffset)))
             .Where(period => period.Start < rangeEnd && rangeStart < period.End)

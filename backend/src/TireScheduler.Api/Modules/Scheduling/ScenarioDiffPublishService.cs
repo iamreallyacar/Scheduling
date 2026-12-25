@@ -62,7 +62,15 @@ internal sealed class ScenarioDiffPublishService(
         IReadOnlyDictionary<int, NamedReference> resourcesById = await masterData.GetResourceNamesAsync(resourceIds, cancellationToken);
 
         List<PlacementDeltaResponse> deltas = BuildDeltas(liveByLot, scenarioByLot, lotLookup, resourcesById);
-        List<PublishBlockerResponse> blockers = BuildBlockers(scenarioConflicts, liveByLot, scenarioByLot, startedLots, lotLookup, resourcesById);
+        HashSet<int> activeLotIds =
+        [
+            .. allOrders
+                .Where(order => order.Order.CancelledAt is null)
+                .SelectMany(order => order.Operations)
+                .SelectMany(op => op.Lots)
+                .Select(lot => lot.Id),
+        ];
+        List<PublishBlockerResponse> blockers = BuildBlockers(scenarioConflicts, liveByLot, scenarioByLot, startedLots, activeLotIds, lotLookup, resourcesById);
 
         int liveScheduled = livePlacements.Count;
         int scenarioScheduled = scenarioPlacements.Count;
@@ -145,17 +153,27 @@ internal sealed class ScenarioDiffPublishService(
         Dictionary<int, Placement> liveByLot = livePlacements.ToDictionary(p => p.LotId);
         Dictionary<int, Placement> scenarioByLot = scenarioPlacements.ToDictionary(p => p.LotId);
         int startedMismatchCount = CountStartedLotMismatches(liveByLot, scenarioByLot, startedLots);
+        HashSet<int> activeLotIds =
+        [
+            .. allOrders
+                .Where(order => order.Order.CancelledAt is null)
+                .SelectMany(order => order.Operations)
+                .SelectMany(op => op.Lots)
+                .Select(lot => lot.Id),
+        ];
+        int invalidLotCount = scenarioPlacements.Count(p => !activeLotIds.Contains(p.LotId) && !startedLots.ContainsKey(p.LotId));
 
-        if (scenarioConflicts.Count > 0 || startedMismatchCount > 0)
+        if (scenarioConflicts.Count > 0 || startedMismatchCount > 0 || invalidLotCount > 0)
         {
             throw ApiProblemException.Rejected(
                 StatusCodes.Status422UnprocessableEntity,
                 ProblemCodes.PublishBlocked,
-                "This scenario cannot be published while it has unresolved conflicts or alters started lots.",
+                "This scenario cannot be published while it has unresolved conflicts or alters started/cancelled lots.",
                 new Dictionary<string, object>
                 {
                     ["conflictCount"] = scenarioConflicts.Count,
                     ["startedLotMismatchCount"] = startedMismatchCount,
+                    ["invalidLotCount"] = invalidLotCount,
                 });
         }
 
@@ -303,6 +321,7 @@ internal sealed class ScenarioDiffPublishService(
         Dictionary<int, Placement> liveByLot,
         Dictionary<int, Placement> scenarioByLot,
         IReadOnlyDictionary<int, StartedLotState> startedLots,
+        HashSet<int> activeLotIds,
         Dictionary<int, (OrderSummary Order, OperationDetails Operation, LotDetails Lot)> lotLookup,
         IReadOnlyDictionary<int, NamedReference> resourcesById)
     {
@@ -363,6 +382,24 @@ internal sealed class ScenarioDiffPublishService(
                 Rule = "R8",
                 Code = RuleCodes.Started,
                 Detail = "This lot has started in live and its placement cannot be altered by publishing.",
+            });
+        }
+
+        foreach (Placement placement in scenarioByLot.Values.Where(p => !activeLotIds.Contains(p.LotId) && !startedLots.ContainsKey(p.LotId)).OrderBy(p => p.LotId))
+        {
+            bool hasInfo = lotLookup.TryGetValue(placement.LotId, out (OrderSummary Order, OperationDetails Operation, LotDetails Lot) info);
+            blockers.Add(new PublishBlockerResponse
+            {
+                Kind = PublishBlockerKind.Conflict,
+                LotId = placement.LotId,
+                LotNo = hasInfo ? info.Lot.LotNo : 0,
+                OrderId = hasInfo ? info.Order.Id : 0,
+                OrderNo = hasInfo ? info.Order.OrderNo : string.Empty,
+                SequenceNo = hasInfo ? info.Operation.SequenceNo : 0,
+                Resource = resourcesById.GetValueOrDefault(placement.ResourceId),
+                Rule = "R8",
+                Code = RuleCodes.Cancelled,
+                Detail = "This lot belongs to a cancelled or deleted order and cannot be published.",
             });
         }
 

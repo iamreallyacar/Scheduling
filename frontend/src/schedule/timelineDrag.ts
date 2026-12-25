@@ -1,6 +1,6 @@
-import { plantLocalToUtc, utcToPlantLocal } from '../calendar/plantClock';
+import { utcToPlantLocal } from '../calendar/plantClock';
 
-export const SNAP_MINUTES = 15;
+const SNAP_MINUTES = 15;
 const MINUTE_MS = 60_000;
 const SNAP_MS = SNAP_MINUTES * MINUTE_MS;
 
@@ -53,12 +53,13 @@ export function computeEarliestAllowedStartUtc(
  * and returns the corresponding UTC ISO string.
  */
 export function snapUtcToPlantQuarterHour(instantMs: number, timeZone: string): string {
-  const localText = utcToPlantLocal(new Date(instantMs).toISOString(), timeZone);
-  // localText is YYYY-MM-DDTHH:mm; parse as UTC ms to do clean calendar/rollover arithmetic.
-  const wallClockMs = Date.parse(`${localText}:00Z`);
-  const snappedWallClockMs = Math.round(wallClockMs / SNAP_MS) * SNAP_MS;
-  const snappedLocalText = new Date(snappedWallClockMs).toISOString().slice(0, 16);
-  return plantLocalToUtc(snappedLocalText, timeZone);
+  const truncatedMinuteMs = Math.floor(instantMs / MINUTE_MS) * MINUTE_MS;
+  const localText = utcToPlantLocal(new Date(truncatedMinuteMs).toISOString(), timeZone);
+  // Compute the plant UTC offset at this exact instant so DST fall-back preserves occurrence.
+  const localMinuteMs = Date.parse(`${localText}:00Z`);
+  const offsetMs = localMinuteMs - truncatedMinuteMs;
+  const snappedLocalMs = Math.round((instantMs + offsetMs) / SNAP_MS) * SNAP_MS;
+  return new Date(snappedLocalMs - offsetMs).toISOString();
 }
 
 /**

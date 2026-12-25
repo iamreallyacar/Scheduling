@@ -1,4 +1,4 @@
-import type { ReactNode, SyntheticEvent } from 'react';
+import { useEffect, useRef, type ReactNode, type SyntheticEvent } from 'react';
 import type { ApiProblem } from '../api/problem';
 import { ProblemSummary } from './ProblemSummary';
 
@@ -38,9 +38,30 @@ export function FormPanel({
   framed = true,
   children,
 }: FormPanelProps) {
+  const pendingRef = useRef(pending);
+  const submittingRef = useRef(false);
+  useEffect(() => {
+    pendingRef.current = pending;
+    if (!pending) {
+      submittingRef.current = false;
+    }
+  }, [pending]);
+
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
-    onSubmit();
+    if (pending || submittingRef.current) {
+      return;
+    }
+    submittingRef.current = true;
+    try {
+      onSubmit();
+    } finally {
+      queueMicrotask(() => {
+        if (!pendingRef.current) {
+          submittingRef.current = false;
+        }
+      });
+    }
   };
 
   return (

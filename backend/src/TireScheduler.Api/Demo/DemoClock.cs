@@ -104,21 +104,6 @@ internal sealed class DemoClock
     }
 
     public DemoClock DeepClone() => new(AnchorVirtualUtc, AnchorRealUtc, Speed, InteractionPaused, EventPaused);
-
-    public DemoClockResponse ToResponse(DateTimeOffset realNow)
-    {
-        DateTimeOffset virtualNow = Advance(realNow);
-        return new DemoClockResponse
-        {
-            VirtualNow = virtualNow,
-            Speed = Speed,
-            SpeedMultiplier = EffectiveMultiplier,
-            InteractionPaused = InteractionPaused,
-            EventPaused = EventPaused,
-            IsRunning = IsRunning,
-            ServerTime = realNow.ToUniversalTime(),
-        };
-    }
 }
 
 internal static class DemoSimulation
@@ -126,6 +111,16 @@ internal static class DemoSimulation
     public static void AdvanceTo(DemoState state, DateTimeOffset virtualNow)
     {
         DateTimeOffset nowMinute = DemoSchedulingHandler.FloorToMinute(virtualNow);
+
+        // Fast no-op check: skip dictionary allocations when nothing can start or complete at nowMinute.
+        bool anyCandidate = state.Placements.Any(p =>
+            p.VersionId == DemoState.LiveVersionId
+            && ((p.PlannedStart <= nowMinute && !state.LotProgress.ContainsKey(p.LotId))
+                || (p.PlannedEnd <= nowMinute && state.LotProgress.TryGetValue(p.LotId, out DemoLotProgress? prog) && prog.ActualEnd is null)));
+        if (!anyCandidate)
+        {
+            return;
+        }
 
         Dictionary<int, DemoOrder> activeOrders = state.Orders
             .Where(o => o.DeletedAt is null && o.CancelledAt is null)

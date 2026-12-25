@@ -62,7 +62,7 @@ internal sealed class MachineRegister(
                 && await placementReferences.FindPlacementOnResourceAsync(id, cancellationToken) is { } placement)
             {
                 throw ApiProblemException.InUse(
-                    $"Machine '{resource.Name}' cannot change its type because {placement} is on it (A14). Move or remove its placements first.");
+                    $"Machine '{resource.Name}' cannot change its type because {placement} is on it. Move or remove its placements first.");
             }
 
             resource.Name = request.Name.Trim();
@@ -91,7 +91,7 @@ internal sealed class MachineRegister(
             if (await references.FindItemUsingResourceAsync(id, cancellationToken) is { } itemUsingResource)
             {
                 throw ApiProblemException.InUse(
-                    $"Machine '{resource.Name}' cannot be deleted because {itemUsingResource} refers to it. Deactivate the machine instead (A14).");
+                    $"Machine '{resource.Name}' cannot be deleted because {itemUsingResource} refers to it. Deactivate the machine instead.");
             }
         }
 

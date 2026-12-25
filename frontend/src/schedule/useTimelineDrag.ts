@@ -19,7 +19,7 @@ export interface ActiveDragState {
   ghostEndUtc: string | null;
 }
 
-export interface TimelineDrop {
+interface TimelineDrop {
   item: DragItem;
   resourceId: number;
   plannedStart: string;
@@ -151,9 +151,12 @@ export function useTimelineDrag({ enabled, timeZone, range, viewportRef, onDrop,
       }
       if (viewport !== null) {
         const rect = viewport.getBoundingClientRect();
+        // Exclude sticky Machine/Status columns from the left horizontal auto-scroll edge.
+        const firstLane = viewport.querySelector<HTMLElement>('.timeline-lane');
+        const laneLeft = firstLane !== null ? Math.max(rect.left, firstLane.getBoundingClientRect().left) : rect.left;
         const nearVertical = current.clientY >= rect.top - 24 && current.clientY <= rect.bottom + 24;
-        const nearHorizontal = current.clientX >= rect.left - 24 && current.clientX <= rect.right + 24;
-        const dx = nearVertical ? computeAutoScrollDelta(current.clientX, rect.left, rect.right) : 0;
+        const nearHorizontal = current.clientX >= laneLeft - 24 && current.clientX <= rect.right + 24;
+        const dx = nearVertical ? computeAutoScrollDelta(current.clientX, laneLeft, rect.right) : 0;
         const dy = nearHorizontal ? computeAutoScrollDelta(current.clientY, rect.top, rect.bottom) : 0;
         if (dx !== 0 || dy !== 0) {
           const prevLeft = viewport.scrollLeft;
@@ -230,7 +233,8 @@ export function useTimelineDrag({ enabled, timeZone, range, viewportRef, onDrop,
         const unchanged =
           finished.item.source === 'placement' &&
           finished.targetResourceId === finished.item.originalResourceId &&
-          finished.snappedStartUtc === finished.item.originalPlannedStart;
+          finished.item.originalPlannedStart !== null &&
+          Date.parse(finished.snappedStartUtc) === Date.parse(finished.item.originalPlannedStart);
         if (!unchanged) {
           onDropRef.current({
             item: finished.item,

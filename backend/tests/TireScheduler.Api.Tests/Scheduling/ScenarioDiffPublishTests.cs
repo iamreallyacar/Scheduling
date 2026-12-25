@@ -193,9 +193,11 @@ public sealed class ScenarioDiffPublishTests(PostgresFixture postgres) : IAsyncD
     public async Task Concurrent_publish_placement_progress_and_cancel_serialize_without_partial_or_conflicted_live_state()
     {
         TestPlant plant = await CreatePlantAsync(api.Factory, "CHAOS1");
+        using ApiSession admin = await api.Factory.SignInAsRoleAsync(UserRole.Admin);
         using ApiSession planner1 = await api.Factory.SignInAsRoleAsync(UserRole.Planner);
         using ApiSession planner2 = await api.Factory.SignInAsRoleAsync(UserRole.Planner);
         using ApiSession planner3 = await api.Factory.SignInAsRoleAsync(UserRole.Planner);
+        using ApiSession planner4 = await api.Factory.SignInAsRoleAsync(UserRole.Planner);
 
         Random rng = new(42019);
         int[] orderIds = new int[4];
@@ -227,13 +229,15 @@ public sealed class ScenarioDiffPublishTests(PostgresFixture postgres) : IAsyncD
         string fpA = (await ApiSession.ReadJsonAsync(await planner1.GetAsync($"/api/v1/versions/{scenAPath}/diff"))).GetProperty("liveFingerprint").GetString()!;
         string fpB = (await ApiSession.ReadJsonAsync(await planner2.GetAsync($"/api/v1/versions/{scenBPath}/diff"))).GetProperty("liveFingerprint").GetString()!;
 
-        // Fire concurrent publish A, publish B, live placement, and order cancel in deterministic shuffled order.
-        List<Func<Task<HttpResponseMessage>>> ops =
+        // Fire concurrent publish A, publish B, live placement, lot progress, calendar holiday edit, and order cancel.
+        List<(string Name, Func<Task<HttpResponseMessage>> Run)> ops =
         [
-            () => planner1.PostAsync($"/api/v1/versions/{scenAPath}/publish", new { liveFingerprint = fpA }),
-            () => planner2.PostAsync($"/api/v1/versions/{scenBPath}/publish", new { liveFingerprint = fpB }),
-            () => planner3.PutAsync(PlacementPath(LiveVersion, orderLots[2][0]), Placement(plant.Builder1, Berlin(18, 8))),
-            () => planner3.PostAsync($"/api/v1/orders/{orderIds[3]}/cancel", new { }),
+            ("publishA", () => planner1.PostAsync($"/api/v1/versions/{scenAPath}/publish", new { liveFingerprint = fpA })),
+            ("publishB", () => planner2.PostAsync($"/api/v1/versions/{scenBPath}/publish", new { liveFingerprint = fpB })),
+            ("placeLive", () => planner3.PutAsync(PlacementPath(LiveVersion, orderLots[2][0]), Placement(plant.Builder1, Berlin(18, 8)))),
+            ("progress", () => planner4.PutAsync($"/api/v1/lots/{orderLots[0][0]}/progress", new { actualStart = new DateTimeOffset(2025, 1, 10, 8, 0, 0, TimeSpan.Zero) })),
+            ("holiday", () => admin.PostAsync("/api/v1/holidays", new { date = "2026-12-25", name = "Chaos Holiday" })),
+            ("cancel", () => planner3.PostAsync($"/api/v1/orders/{orderIds[3]}/cancel", new { })),
         ];
         // Deterministic Fisher-Yates shuffle.
         for (int i = ops.Count - 1; i > 0; i--)
@@ -242,20 +246,71 @@ public sealed class ScenarioDiffPublishTests(PostgresFixture postgres) : IAsyncD
             (ops[i], ops[j]) = (ops[j], ops[i]);
         }
 
-        HttpResponseMessage[] results = await Task.WhenAll(ops.Select(op => op()));
-        foreach (HttpResponseMessage response in results)
+        HttpResponseMessage[] results = await Task.WhenAll(ops.Select(op => op.Run()));
+        Dictionary<string, HttpStatusCode> statusByOp = [];
+        for (int i = 0; i < ops.Count; i++)
         {
+            statusByOp[ops[i].Name] = results[i].StatusCode;
             Assert.True(
-                response.StatusCode is HttpStatusCode.OK or HttpStatusCode.NoContent or HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity,
-                $"Unexpected status {response.StatusCode}: {await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}");
+                results[i].StatusCode is HttpStatusCode.OK or HttpStatusCode.Created or HttpStatusCode.NoContent or HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity,
+                $"Unexpected status for {ops[i].Name}: {results[i].StatusCode}: {await results[i].Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}");
         }
 
         // At most one of the two competing publishes with the same initial fingerprint can succeed.
-        int publishSuccessCount = results.Count(r => r.StatusCode == HttpStatusCode.OK && r.RequestMessage?.RequestUri?.AbsolutePath.EndsWith("/publish", StringComparison.Ordinal) == true);
+        int publishSuccessCount = (statusByOp["publishA"] == HttpStatusCode.OK ? 1 : 0) + (statusByOp["publishB"] == HttpStatusCode.OK ? 1 : 0);
         Assert.True(publishSuccessCount <= 1, $"Expected at most 1 publish to succeed, got {publishSuccessCount}.");
+
+        // Verify observable atomic invariants on the live timeline.
+        JsonElement timeline = await ApiSession.ReadJsonAsync(await planner1.GetAsync("/api/v1/versions/live/timeline?from=2026-11-16&to=2026-11-23"));
+        HashSet<int> livePlacedLots = [];
+        foreach (JsonElement type in timeline.GetProperty("resourceTypes").EnumerateArray())
+        {
+            foreach (JsonElement resource in type.GetProperty("resources").EnumerateArray())
+            {
+                foreach (JsonElement placement in resource.GetProperty("placements").EnumerateArray())
+                {
+                    livePlacedLots.Add(placement.GetProperty("lotId").GetInt32());
+                }
+            }
+        }
+
+        // Started lot (order 0) is always preserved in live (R8).
+        Assert.Contains(orderLots[0][0], livePlacedLots);
+        // Cancelled order (order 3) must never remain placed in live (R8).
+        Assert.DoesNotContain(orderLots[3][0], livePlacedLots);
+        // If publish A succeeded, both of its unstarted lots must be placed atomically.
+        if (statusByOp["publishA"] == HttpStatusCode.OK)
+        {
+            Assert.Contains(orderLots[1][0], livePlacedLots);
+            Assert.Contains(orderLots[2][0], livePlacedLots);
+        }
+        // If publish B succeeded, order 1 must be placed in live.
+        if (statusByOp["publishB"] == HttpStatusCode.OK)
+        {
+            Assert.Contains(orderLots[1][0], livePlacedLots);
+        }
 
         // Live schedule must have zero conflicts after concurrent operations settle.
         JsonElement conflicts = await ApiSession.ReadJsonAsync(await planner1.GetAsync("/api/v1/versions/live/conflicts"));
         Assert.Empty(conflicts.EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Order_with_extreme_due_date_is_rejected_with_400_instead_of_poisoning_reads()
+    {
+        TestPlant plant = await CreatePlantAsync(api.Factory, "EXTDATE1");
+        using ApiSession planner = await api.Factory.SignInAsRoleAsync(UserRole.Planner);
+
+        HttpResponseMessage response = await planner.PostAsync("/api/v1/orders", new
+        {
+            orderNo = "SO-EXTREME-1",
+            customerName = "Extreme Date Customer",
+            productId = plant.ProductId,
+            quantity = LotQuantity,
+            dueDate = "9999-12-31",
+            priority = "Normal",
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 }

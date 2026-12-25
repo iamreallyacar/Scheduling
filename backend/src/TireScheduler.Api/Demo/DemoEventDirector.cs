@@ -116,6 +116,8 @@ internal sealed class DemoEventDirector
     public const int DefaultSeed = 20261225;
     private const int MaxEventHistory = 40;
     private const int SearchHorizonDays = 90;
+    private const int MaxInjectedRushOrders = 15;
+    private const int MaxInjectedBreakdowns = 30;
 
     private static readonly TimeSpan FirstEventDelay = TimeSpan.FromMinutes(20);
     private static readonly TimeSpan RushPreviewVirtualDuration = TimeSpan.FromMinutes(15);
@@ -142,12 +144,14 @@ internal sealed class DemoEventDirector
         "Pneumatic valve stick",
     ];
 
+    private readonly int _seed;
     private Random _rng;
+    private int _rngSteps;
     private int _nextEventId = 1;
     private int _rushCounter = 1;
+    private int _injectedRushCount;
+    private int _injectedBreakdownCount;
     private bool _nextIsRush = true;
-
-    public int Seed { get; }
 
     public bool AutoPilot { get; set; }
 
@@ -161,23 +165,32 @@ internal sealed class DemoEventDirector
 
     public DemoPendingConflict? PendingConflict { get; private set; }
 
-    private DemoEventDirector(int seed, Random rng)
+    private DemoEventDirector(int seed, Random rng, int rngSteps)
     {
-        Seed = seed;
+        _seed = seed;
         _rng = rng;
+        _rngSteps = rngSteps;
         Events = [];
     }
 
     public static DemoEventDirector Create(int seed = DefaultSeed) =>
-        new(seed, new Random(seed));
+        new(seed, new Random(seed), 0);
 
     public DemoEventDirector DeepClone()
     {
-        // Clone PRNG state deterministically via a derived seed (used only when snapshotting sandbox state).
-        DemoEventDirector copy = new(Seed, new Random(_rng.Next()))
+        // Reconstruct an identical PRNG at the exact same step without mutating this instance.
+        Random clonedRng = new(_seed);
+        for (int i = 0; i < _rngSteps; i++)
+        {
+            clonedRng.Next();
+        }
+
+        DemoEventDirector copy = new(_seed, clonedRng, _rngSteps)
         {
             _nextEventId = _nextEventId,
             _rushCounter = _rushCounter,
+            _injectedRushCount = _injectedRushCount,
+            _injectedBreakdownCount = _injectedBreakdownCount,
             _nextIsRush = _nextIsRush,
             AutoPilot = AutoPilot,
             Enabled = Enabled,
@@ -262,7 +275,7 @@ internal sealed class DemoEventDirector
         }
 
         // Pace next event deterministically (45–90 virtual minutes ahead).
-        int intervalMinutes = _rng.Next(45, 91);
+        int intervalMinutes = NextRng(45, 91);
         NextEventAtVirtualUtc = nowMinute.AddMinutes(intervalMinutes);
 
         bool emitted;
@@ -350,8 +363,12 @@ internal sealed class DemoEventDirector
             }
             else if (originalPlacements.TryGetValue(lot.Id, out DemoPlacement? orig))
             {
-                // Keep original placement intact if no feasible slot exists inside the horizon.
-                state.Placements.Add(orig);
+                // Only restore the original placement if it does not introduce a new R2 overlap or R4 dependency violation.
+                PlacementCheck restoreCheck = PlacementRules.Validate(snapshot, new PlacementRequest(orig.LotId, orig.ResourceId, orig.PlannedStart));
+                if (!restoreCheck.Violations.Any(v => v.Rule is "R2" or "R4"))
+                {
+                    state.Placements.Add(orig);
+                }
             }
         }
 
@@ -393,21 +410,58 @@ internal sealed class DemoEventDirector
         state.Clock.PauseByUser();
     }
 
-    public void ClearEventPauseOnAutoPilotToggle(DemoState state, bool autoPilot)
+    public void ClearEventPauseOnAutoPilotToggle(DemoState state, bool autoPilot, DateTimeOffset realNow)
     {
         AutoPilot = autoPilot;
         if (autoPilot && PendingConflict is { AutoPilotResolving: false } pending)
         {
-            DateTimeOffset realNow = DateTimeOffset.UtcNow;
             pending.AutoPilotResolving = true;
-            pending.AutoRescheduleAtRealUtc = realNow + AutoPilotRealDelay;
+            pending.AutoRescheduleAtRealUtc = realNow.ToUniversalTime() + AutoPilotRealDelay;
             pending.AutoRescheduleAtVirtualUtc = DemoSchedulingHandler.FloorToMinute(state.Clock.AnchorVirtualUtc) + AutoPilotVirtualDelay;
             state.Clock.SetEventPaused(false);
         }
     }
 
+    public void ReconcileConflicts(DemoState state)
+    {
+        if (PendingConflict is null)
+        {
+            return;
+        }
+
+        ScheduleSnapshot liveSnapshot = state.BuildSnapshot(DemoState.LiveVersionId);
+        HashSet<int> r3LotIds = PlacementRules.FindConflicts(liveSnapshot)
+            .Where(c => c.Violations.Any(v => v.Rule == "R3"))
+            .Select(c => c.LotId)
+            .ToHashSet();
+
+        PendingConflict.LotIds.RemoveAll(lotId => !r3LotIds.Contains(lotId) || state.LotProgress.ContainsKey(lotId));
+        if (PendingConflict.LotIds.Count == 0)
+        {
+            PendingConflict = null;
+            state.Clock.SetEventPaused(false);
+        }
+    }
+
+    private int NextRng(int maxValue)
+    {
+        _rngSteps++;
+        return _rng.Next(maxValue);
+    }
+
+    private int NextRng(int minValue, int maxValue)
+    {
+        _rngSteps++;
+        return _rng.Next(minValue, maxValue);
+    }
+
     private bool TryInjectRushOrder(DemoState state, DateTimeOffset nowMinute, DateTimeOffset realNow)
     {
+        if (_injectedRushCount >= MaxInjectedRushOrders)
+        {
+            return false;
+        }
+
         List<DemoProduct> routedProducts = state.Products
             .Where(p => state.Routings.TryGetValue(p.Id, out DemoRouting? r) && r.Stages.Count > 0)
             .ToList();
@@ -416,10 +470,24 @@ internal sealed class DemoEventDirector
             return false;
         }
 
-        DemoProduct product = routedProducts[_rng.Next(routedProducts.Count)];
+        DemoProduct product = routedProducts[NextRng(routedProducts.Count)];
         DemoRouting routing = state.Routings[product.Id];
-        string customer = RushCustomers[_rng.Next(RushCustomers.Length)];
-        int quantity = _rng.Next(2, 5) * 40; // 80, 120, or 160 tires
+        string customer = RushCustomers[NextRng(RushCustomers.Length)];
+        int quantity = NextRng(2, 5) * 40; // 80, 120, or 160 tires
+
+        // Validate 64-bit lot durations before mutating sandbox state.
+        List<(DemoRoutingStage Stage, int DurationMinutes)> validatedStages = [];
+        foreach (DemoRoutingStage stage in routing.Stages.OrderBy(s => s.SequenceNo))
+        {
+            long duration = LotDuration.Minutes(stage.SetupMinutes, stage.CycleMinutes, stage.UnitsPerCycle, quantity);
+            if (duration is <= 0 or > 525_600)
+            {
+                return false;
+            }
+
+            validatedStages.Add((stage, (int)duration));
+        }
+
         string orderNo = $"RUSH-{_rushCounter++:000}";
         while (state.Orders.Any(o => string.Equals(o.OrderNo, orderNo, StringComparison.OrdinalIgnoreCase)))
         {
@@ -428,7 +496,7 @@ internal sealed class DemoEventDirector
 
         TimeZoneInfo tz = TimeZoneInfo.FindSystemTimeZoneById(state.Calendar.TimeZone);
         DateOnly todayLocal = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(nowMinute, tz).DateTime);
-        DateOnly dueDate = todayLocal.AddDays(_rng.Next(1, 3));
+        DateOnly dueDate = todayLocal.AddDays(NextRng(1, 3));
 
         DemoOrder order = new()
         {
@@ -442,10 +510,11 @@ internal sealed class DemoEventDirector
             CreatedAt = nowMinute,
         };
         state.Orders.Add(order);
+        _injectedRushCount++;
 
         Dictionary<int, int> opIdBySeq = [];
         List<int> lotIds = [];
-        foreach (DemoRoutingStage stage in routing.Stages.OrderBy(s => s.SequenceNo))
+        foreach ((DemoRoutingStage stage, int durationMinutes) in validatedStages)
         {
             int opId = state.NextOperationId++;
             DemoOperation op = new()
@@ -462,8 +531,6 @@ internal sealed class DemoEventDirector
             state.Operations.Add(op);
             opIdBySeq[stage.SequenceNo] = opId;
 
-            int batches = (quantity + stage.UnitsPerCycle - 1) / stage.UnitsPerCycle;
-            int durationMinutes = Math.Min(525_600, stage.SetupMinutes + (batches * stage.CycleMinutes));
             int lotId = state.NextLotId++;
             state.Lots.Add(new DemoLot
             {
@@ -624,12 +691,12 @@ internal sealed class DemoEventDirector
             .Distinct()
             .ToList();
 
-        if (candidatesWithUpcoming.Count == 0)
+        if (_injectedBreakdownCount >= MaxInjectedBreakdowns || candidatesWithUpcoming.Count == 0)
         {
             return false;
         }
 
-        int resourceId = candidatesWithUpcoming[_rng.Next(candidatesWithUpcoming.Count)];
+        int resourceId = candidatesWithUpcoming[NextRng(candidatesWithUpcoming.Count)];
         DemoResource resource = state.Resources.First(r => r.Id == resourceId);
 
         // Find the soonest upcoming unstarted placement on this machine to ensure the breakdown overlaps it.
@@ -641,12 +708,33 @@ internal sealed class DemoEventDirector
             .OrderBy(p => p.PlannedStart)
             .FirstOrDefault();
 
-        DateTimeOffset start = targetPlacement is not null && targetPlacement.PlannedStart > nowMinute
-            ? targetPlacement.PlannedStart
-            : nowMinute;
-        int durationMinutes = _rng.Next(2, 5) * 60; // 2–4 hours
-        DateTimeOffset end = start.AddMinutes(durationMinutes);
-        string reason = BreakdownReasons[_rng.Next(BreakdownReasons.Length)];
+        int durationMinutes = NextRng(2, 5) * 60; // 2–4 hours
+        bool hasStartedLotNow = state.Placements.Any(p =>
+            p.VersionId == DemoState.LiveVersionId
+            && p.ResourceId == resourceId
+            && state.LotProgress.ContainsKey(p.LotId)
+            && p.PlannedEnd > nowMinute);
+
+        DateTimeOffset start;
+        DateTimeOffset end;
+        if (!hasStartedLotNow && targetPlacement is not null && targetPlacement.PlannedStart > nowMinute && targetPlacement.PlannedStart <= nowMinute.AddHours(6))
+        {
+            // Start immediately when no started lot is running on this machine so status flips to Down right away.
+            start = nowMinute;
+            DateTimeOffset minOverlapEnd = targetPlacement.PlannedStart.AddMinutes(60);
+            DateTimeOffset baseEnd = nowMinute.AddMinutes(durationMinutes);
+            end = minOverlapEnd > baseEnd ? minOverlapEnd : baseEnd;
+        }
+        else
+        {
+            start = targetPlacement is not null && targetPlacement.PlannedStart > nowMinute
+                ? targetPlacement.PlannedStart
+                : nowMinute;
+            end = start.AddMinutes(durationMinutes);
+        }
+
+        string reason = BreakdownReasons[NextRng(BreakdownReasons.Length)];
+        _injectedBreakdownCount++;
 
         DemoUnavailability breakdown = new()
         {
@@ -715,22 +803,23 @@ internal sealed class DemoEventDirector
 
     private List<int> CollectTargetConflictLotIds(DemoState state)
     {
-        if (PendingConflict is { LotIds.Count: > 0 } pending)
-        {
-            return [.. pending.LotIds];
-        }
-
         ScheduleSnapshot liveSnapshot = state.BuildSnapshot(DemoState.LiveVersionId);
         HashSet<int> r3PlacementIds = PlacementRules.FindConflicts(liveSnapshot)
             .Where(c => c.Violations.Any(v => v.Rule == "R3"))
             .Select(c => c.PlacementId)
             .ToHashSet();
 
-        return state.Placements
+        HashSet<int> currentlyConflictedLotIds = state.Placements
             .Where(p => p.VersionId == DemoState.LiveVersionId && r3PlacementIds.Contains(p.Id))
             .Select(p => p.LotId)
-            .Distinct()
-            .ToList();
+            .ToHashSet();
+
+        if (PendingConflict is { LotIds.Count: > 0 } pending)
+        {
+            return pending.LotIds.Where(currentlyConflictedLotIds.Contains).Distinct().ToList();
+        }
+
+        return [.. currentlyConflictedLotIds];
     }
 
     private static HashSet<int> ExpandUnstartedSuccessors(

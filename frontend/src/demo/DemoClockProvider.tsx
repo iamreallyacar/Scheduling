@@ -46,6 +46,7 @@ export function DemoClockProvider({ children }: { children: ReactNode }) {
   const [tick, setTick] = useState<{ key: string; virtualNowMs: number } | null>(null);
 
   const interactionCountRef = useRef(0);
+  const pauseSeqRef = useRef(0);
   const isDemoActiveRef = useRef(isDemoActive);
   const syncInFlightRef = useRef(false);
 
@@ -139,6 +140,9 @@ export function DemoClockProvider({ children }: { children: ReactNode }) {
           queryClient.setQueryData(queryKeys.demoStatus, freshStatus);
           if (freshStatus.active) {
             invalidateOperational();
+          } else if (freshStatus.enabled) {
+            // Sandbox expired or was LRU-evicted; clear cached demo user so RequireSession recovers cleanly.
+            queryClient.setQueryData(queryKeys.currentUser, null);
           }
         })
         .catch(() => {
@@ -158,9 +162,12 @@ export function DemoClockProvider({ children }: { children: ReactNode }) {
     interactionCountRef.current += 1;
     if (interactionCountRef.current === 1 && isDemoActiveRef.current) {
       setLocalInteractionPaused(true);
+      const seq = ++pauseSeqRef.current;
       void updateDemoClock({ interactionPaused: true })
         .then((status) => {
-          queryClient.setQueryData(queryKeys.demoStatus, status);
+          if (pauseSeqRef.current === seq) {
+            queryClient.setQueryData(queryKeys.demoStatus, status);
+          }
         })
         .catch(() => {
           // Keep local pause active even if the request fails.
@@ -173,13 +180,25 @@ export function DemoClockProvider({ children }: { children: ReactNode }) {
     if (interactionCountRef.current === 0) {
       setLocalInteractionPaused(false);
       if (isDemoActiveRef.current) {
+        const seq = ++pauseSeqRef.current;
         void updateDemoClock({ interactionPaused: false })
           .then((status) => {
-            queryClient.setQueryData(queryKeys.demoStatus, status);
-            invalidateOperational();
+            if (pauseSeqRef.current === seq) {
+              queryClient.setQueryData(queryKeys.demoStatus, status);
+              invalidateOperational();
+            }
           })
           .catch(() => {
-            // Next status sync will reconcile.
+            // Re-sync status so server interactionPaused doesn't stay stuck.
+            void getDemoStatus()
+              .then((fresh) => {
+                if (pauseSeqRef.current === seq) {
+                  queryClient.setQueryData(queryKeys.demoStatus, fresh);
+                }
+              })
+              .catch(() => {
+                // Ignored; next user action will reconcile.
+              });
           });
       }
     }

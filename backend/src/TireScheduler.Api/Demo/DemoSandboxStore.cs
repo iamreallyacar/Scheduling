@@ -7,6 +7,8 @@ internal sealed class DemoSandbox
 {
     public required string Id { get; init; }
 
+    public object SyncRoot { get; } = new();
+
     public required DemoState State { get; set; }
 
     public DateTimeOffset LastAccessedUtc { get; set; }
@@ -79,12 +81,25 @@ internal sealed class DemoSandboxStore
                 createdNew = false;
                 return existing;
             }
+        }
+
+        // Build/clone template state outside the global store lock to avoid blocking other visitors.
+        DemoState freshState = CreateInitializedState(now);
+        lock (_lock)
+        {
+            PruneExpiredLocked(now);
+            if (!string.IsNullOrWhiteSpace(existingId) && _sandboxes.TryGetValue(existingId, out DemoSandbox? existing))
+            {
+                existing.LastAccessedUtc = now;
+                createdNew = false;
+                return existing;
+            }
 
             EvictIfFullLocked();
             DemoSandbox created = new()
             {
                 Id = GenerateId(),
-                State = CreateInitializedState(now),
+                State = freshState,
                 LastAccessedUtc = now,
             };
             _sandboxes[created.Id] = created;
@@ -96,32 +111,39 @@ internal sealed class DemoSandboxStore
     public DemoSandbox Reset(string? existingId, out bool createdNew)
     {
         DateTimeOffset now = _timeProvider.GetUtcNow();
+        DemoState freshState = CreateInitializedState(now);
+        DemoSandbox? existingToReset = null;
+
         lock (_lock)
         {
             PruneExpiredLocked(now);
             if (!string.IsNullOrWhiteSpace(existingId) && _sandboxes.TryGetValue(existingId, out DemoSandbox? existing))
             {
-                lock (existing.State.SyncRoot)
-                {
-                    existing.State = CreateInitializedState(now);
-                }
-
                 existing.LastAccessedUtc = now;
-                createdNew = false;
-                return existing;
+                existingToReset = existing;
             }
-
-            EvictIfFullLocked();
-            DemoSandbox created = new()
+            else
             {
-                Id = GenerateId(),
-                State = CreateInitializedState(now),
-                LastAccessedUtc = now,
-            };
-            _sandboxes[created.Id] = created;
-            createdNew = true;
-            return created;
+                EvictIfFullLocked();
+                DemoSandbox created = new()
+                {
+                    Id = GenerateId(),
+                    State = freshState,
+                    LastAccessedUtc = now,
+                };
+                _sandboxes[created.Id] = created;
+                createdNew = true;
+                return created;
+            }
         }
+
+        lock (existingToReset.SyncRoot)
+        {
+            existingToReset.State = freshState;
+        }
+
+        createdNew = false;
+        return existingToReset;
     }
 
     private DemoState CreateInitializedState(DateTimeOffset realNow)
@@ -145,7 +167,13 @@ internal sealed class DemoSandboxStore
         }
     }
 
-    public DateTimeOffset ExpiresAt(DemoSandbox sandbox) => sandbox.LastAccessedUtc + IdleTimeout;
+    public DateTimeOffset ExpiresAt(DemoSandbox sandbox)
+    {
+        lock (_lock)
+        {
+            return sandbox.LastAccessedUtc + IdleTimeout;
+        }
+    }
 
     private void PruneExpiredLocked(DateTimeOffset now)
     {

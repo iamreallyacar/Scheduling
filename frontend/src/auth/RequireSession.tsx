@@ -3,11 +3,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { problemOf } from '../api/problem';
 import { queryKeys } from '../api/queryKeys';
+import { forgetAntiforgeryToken } from '../api/request';
 import { startDemoSession } from '../demo/demoApi';
 import { useDemoStatus } from '../demo/useDemoStatus';
 import { ProblemSummary } from '../forms/ProblemSummary';
 import { SignedInUserContext } from './signedInUser';
-import { SIGN_IN_PATH, type SignInLocationState } from './signInLocation';
+import { isDemoAutoStartSuppressed, SIGN_IN_PATH, type SignInLocationState } from './signInLocation';
 import { useCurrentUser } from './useCurrentUser';
 
 // Shows the pages inside it when signed in (or in a demo sandbox when Demo:Enabled is true);
@@ -23,6 +24,7 @@ export function RequireSession() {
     mutationFn: startDemoSession,
     meta: { skipsQueryRefresh: true },
     onSuccess: (status) => {
+      forgetAntiforgeryToken();
       queryClient.setQueryData(queryKeys.demoStatus, status);
       void queryClient.invalidateQueries({ queryKey: queryKeys.currentUser });
     },
@@ -32,8 +34,15 @@ export function RequireSession() {
     currentUser.data === null
     && demoStatus.data?.enabled === true
     && !demoStatus.data.active
+    && !isDemoAutoStartSuppressed()
     && !startDemoMutation.isError
     && !startDemoMutation.isSuccess;
+
+  const waitingForDemoUser =
+    startDemoMutation.isSuccess
+    && demoStatus.data?.active === true
+    && currentUser.data === null
+    && !currentUser.isError;
 
   useEffect(() => {
     if (needsAutoStart && !autoStartAttempted.current && !startDemoMutation.isPending) {
@@ -42,7 +51,7 @@ export function RequireSession() {
     }
   }, [needsAutoStart, startDemoMutation]);
 
-  if (currentUser.isPending || demoStatus.isPending || needsAutoStart || startDemoMutation.isPending) {
+  if (currentUser.isPending || demoStatus.isPending || needsAutoStart || startDemoMutation.isPending || waitingForDemoUser) {
     return <p className="page-message">Loading…</p>;
   }
   if (currentUser.isError) {

@@ -89,10 +89,20 @@ public static class LoaderCommandLine
             ? seed
             : throw new LoaderUsageException($"--seed '{text}' is not a whole number.");
 
-    private static DateOnly ParseStartDate(string text) =>
-        DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date)
-            ? date
-            : throw new LoaderUsageException($"--start '{text}' is not a date in the form yyyy-MM-dd.");
+    private static DateOnly ParseStartDate(string text)
+    {
+        if (!DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date))
+        {
+            throw new LoaderUsageException($"--start '{text}' is not a date in the form yyyy-MM-dd.");
+        }
+
+        if (date.Year is < 2000 or > 2999)
+        {
+            throw new LoaderUsageException($"--start '{text}' must be in the years 2000 to 2999.");
+        }
+
+        return date;
+    }
 
     private static Uri ParseApiUrl(string text) =>
         Uri.TryCreate(text, UriKind.Absolute, out Uri? url) && (url.Scheme == Uri.UriSchemeHttp || url.Scheme == Uri.UriSchemeHttps)
