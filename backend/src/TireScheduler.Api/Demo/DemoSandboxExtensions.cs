@@ -74,12 +74,14 @@ public static class DemoSandboxExtensions
         demo.MapPost("/session", StartSession).WithName("StartDemoSession").AllowAnonymous();
         demo.MapPost("/reset", ResetSession).WithName("ResetDemoSession").AllowAnonymous();
         demo.MapPost("/exit", ExitSession).WithName("ExitDemoSession").AllowAnonymous();
+        demo.MapPut("/clock", UpdateClock).WithName("UpdateDemoClock").AllowAnonymous();
     }
 
     private static Ok<DemoStatusResponse> GetStatus(
         HttpContext httpContext,
         IOptions<DemoOptions> options,
-        DemoSandboxStore store)
+        DemoSandboxStore store,
+        TimeProvider timeProvider)
     {
         DemoOptions opts = options.Value;
         if (!opts.Enabled)
@@ -91,19 +93,21 @@ public static class DemoSandboxExtensions
                 IdleTimeoutMinutes = Math.Max(1, opts.IdleTimeoutMinutes),
                 MaxSessions = Math.Max(1, opts.MaxSessions),
                 ExpiresAt = null,
+                Clock = null,
             });
         }
 
         httpContext.Request.Cookies.TryGetValue(DemoOptions.CookieName, out string? cookieId);
         DemoSandbox? sandbox = httpContext.User.Identity?.IsAuthenticated == true ? null : store.TryGet(cookieId);
-        return TypedResults.Ok(BuildStatus(opts, store, sandbox));
+        return TypedResults.Ok(BuildStatus(opts, store, sandbox, timeProvider.GetUtcNow()));
     }
 
     private static Ok<DemoStatusResponse> StartSession(
         HttpContext httpContext,
         IOptions<DemoOptions> options,
         IOptions<CookieSecurityOptions> cookieSecurity,
-        DemoSandboxStore store)
+        DemoSandboxStore store,
+        TimeProvider timeProvider)
     {
         DemoOptions opts = options.Value;
         if (!opts.Enabled)
@@ -114,14 +118,15 @@ public static class DemoSandboxExtensions
         httpContext.Request.Cookies.TryGetValue(DemoOptions.CookieName, out string? existingId);
         DemoSandbox sandbox = store.GetOrCreate(existingId, out _);
         SetDemoCookie(httpContext, sandbox.Id, cookieSecurity.Value);
-        return TypedResults.Ok(BuildStatus(opts, store, sandbox));
+        return TypedResults.Ok(BuildStatus(opts, store, sandbox, timeProvider.GetUtcNow()));
     }
 
     private static Ok<DemoStatusResponse> ResetSession(
         HttpContext httpContext,
         IOptions<DemoOptions> options,
         IOptions<CookieSecurityOptions> cookieSecurity,
-        DemoSandboxStore store)
+        DemoSandboxStore store,
+        TimeProvider timeProvider)
     {
         DemoOptions opts = options.Value;
         if (!opts.Enabled)
@@ -132,7 +137,43 @@ public static class DemoSandboxExtensions
         httpContext.Request.Cookies.TryGetValue(DemoOptions.CookieName, out string? existingId);
         DemoSandbox sandbox = store.Reset(existingId, out _);
         SetDemoCookie(httpContext, sandbox.Id, cookieSecurity.Value);
-        return TypedResults.Ok(BuildStatus(opts, store, sandbox));
+        return TypedResults.Ok(BuildStatus(opts, store, sandbox, timeProvider.GetUtcNow()));
+    }
+
+    private static Ok<DemoStatusResponse> UpdateClock(
+        HttpContext httpContext,
+        UpdateDemoClockRequest request,
+        IOptions<DemoOptions> options,
+        DemoSandboxStore store,
+        TimeProvider timeProvider)
+    {
+        DemoOptions opts = options.Value;
+        if (!opts.Enabled)
+        {
+            throw ApiProblemException.NotFound("Demo mode is not enabled.");
+        }
+
+        if (httpContext.User.Identity?.IsAuthenticated == true)
+        {
+            throw ApiProblemException.NotFound("No active demo sandbox.");
+        }
+
+        httpContext.Request.Cookies.TryGetValue(DemoOptions.CookieName, out string? existingId);
+        DemoSandbox? sandbox = store.TryGet(existingId);
+        if (sandbox is null)
+        {
+            throw ApiProblemException.NotFound("No active demo sandbox.");
+        }
+
+        DateTimeOffset realNow = timeProvider.GetUtcNow();
+        DemoState state = sandbox.State;
+        lock (state.SyncRoot)
+        {
+            DateTimeOffset virtualNow = state.Clock.Update(realNow, request.Speed, request.InteractionPaused);
+            DemoSimulation.AdvanceTo(state, virtualNow);
+        }
+
+        return TypedResults.Ok(BuildStatus(opts, store, sandbox, realNow));
     }
 
     private static NoContent ExitSession(
@@ -146,14 +187,37 @@ public static class DemoSandboxExtensions
         return TypedResults.NoContent();
     }
 
-    private static DemoStatusResponse BuildStatus(DemoOptions opts, DemoSandboxStore store, DemoSandbox? sandbox) => new()
+    private static DemoStatusResponse BuildStatus(DemoOptions opts, DemoSandboxStore store, DemoSandbox? sandbox, DateTimeOffset realNow)
     {
-        Enabled = opts.Enabled,
-        Active = sandbox is not null,
-        IdleTimeoutMinutes = Math.Max(1, opts.IdleTimeoutMinutes),
-        MaxSessions = Math.Max(1, opts.MaxSessions),
-        ExpiresAt = sandbox is null ? null : store.ExpiresAt(sandbox),
-    };
+        DemoClockResponse? clock = null;
+        if (sandbox is not null)
+        {
+            DemoState state = sandbox.State;
+            lock (state.SyncRoot)
+            {
+                DateTimeOffset virtualNow = state.AdvanceClock(realNow);
+                clock = new DemoClockResponse
+                {
+                    VirtualNow = virtualNow,
+                    Speed = state.Clock.Speed,
+                    SpeedMultiplier = state.Clock.EffectiveMultiplier,
+                    InteractionPaused = state.Clock.InteractionPaused,
+                    IsRunning = state.Clock.IsRunning,
+                    ServerTime = realNow.ToUniversalTime(),
+                };
+            }
+        }
+
+        return new DemoStatusResponse
+        {
+            Enabled = opts.Enabled,
+            Active = sandbox is not null,
+            IdleTimeoutMinutes = Math.Max(1, opts.IdleTimeoutMinutes),
+            MaxSessions = Math.Max(1, opts.MaxSessions),
+            ExpiresAt = sandbox is null ? null : store.ExpiresAt(sandbox),
+            Clock = clock,
+        };
+    }
 
     private static void SetDemoCookie(HttpContext httpContext, string sandboxId, CookieSecurityOptions cookieSecurity)
     {

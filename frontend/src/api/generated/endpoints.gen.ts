@@ -14,6 +14,9 @@ export const resetDemoSession = () =>
 export const exitDemoSession = () =>
   requestApi<Api.ExitDemoSessionResponse>('POST', { url: '/api/v1/demo/exit' } satisfies Api.ExitDemoSessionData);
 
+export const updateDemoClock = (body: Api.UpdateDemoClockData['body']) =>
+  requestApi<Api.UpdateDemoClockResponse>('PUT', { url: '/api/v1/demo/clock', body } satisfies Api.UpdateDemoClockData);
+
 export const getAntiforgeryToken = () =>
   requestApi<Api.GetAntiforgeryTokenResponse>('GET', { url: '/api/v1/auth/antiforgery-token' } satisfies Api.GetAntiforgeryTokenData);
 

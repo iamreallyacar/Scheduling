@@ -40,7 +40,7 @@ export function stubApi(routes: Record<string, FakeApiRoute>): FakeApiRequest[] 
   const allRoutes: Record<string, FakeApiRoute> = {
     'GET /api/v1/auth/antiforgery-token': () => ({ status: 200, body: { headerName: ANTIFORGERY_HEADER, token: ANTIFORGERY_TOKEN } }),
     'GET /api/v1/calendars': () => ({ status: 200, body: [plantCalendar] }),
-    'GET /api/v1/demo/status': () => ({ status: 200, body: { enabled: false, active: false, idleTimeoutMinutes: 20, maxSessions: 50, expiresAt: null } }),
+    'GET /api/v1/demo/status': () => ({ status: 200, body: { enabled: false, active: false, idleTimeoutMinutes: 20, maxSessions: 50, expiresAt: null, clock: null } }),
     ...routes,
   };
 

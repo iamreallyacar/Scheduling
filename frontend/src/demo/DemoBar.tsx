@@ -4,19 +4,45 @@ import { problemOf } from '../api/problem';
 import { isCurrentUserQuery, isDemoStatusQuery, queryKeys } from '../api/queryKeys';
 import { forgetAntiforgeryToken } from '../api/request';
 import { SIGN_IN_PATH } from '../auth/signInLocation';
+import { useCalendars } from '../calendar/calendarQueries';
+import { DISPLAY_LOCALE } from '../calendar/plantClock';
 import { ProblemSummary } from '../forms/ProblemSummary';
-import { exitDemoSession, resetDemoSession } from './demoApi';
+import { exitDemoSession, resetDemoSession, type DemoClockSpeed } from './demoApi';
+import { useDemoClock } from './demoClockContext';
 
 interface DemoBarProps {
   idleTimeoutMinutes: number;
 }
 
+const SPEED_OPTIONS: readonly { speed: DemoClockSpeed; label: string }[] = [
+  { speed: 'Paused', label: 'Pause' },
+  { speed: 'RealTime', label: '1×' },
+  { speed: 'Fast', label: 'Fast' },
+  { speed: 'TimeLapse', label: 'Time-lapse' },
+];
+
+function formatVirtualClock(ms: number, timeZone: string): string {
+  return new Intl.DateTimeFormat(DISPLAY_LOCALE, {
+    timeZone,
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date(ms));
+}
+
 /**
- * Compact bar shown at the top of the app shell while exploring a private in-memory demo sandbox.
+ * Compact bar shown at the top of the app shell while exploring a private in-memory demo sandbox,
+ * including the virtual factory clock readout and speed controls.
  */
 export function DemoBar({ idleTimeoutMinutes }: DemoBarProps) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const calendars = useCalendars();
+  const timeZone = calendars.data?.[0]?.timeZone ?? 'UTC';
+  const { clock, virtualNowMs, interactionPaused, setSpeed, isUpdatingSpeed, clockError } = useDemoClock();
 
   const resetMutation = useMutation({
     mutationFn: resetDemoSession,
@@ -40,6 +66,7 @@ export function DemoBar({ idleTimeoutMinutes }: DemoBarProps) {
         idleTimeoutMinutes: prev?.idleTimeoutMinutes ?? idleTimeoutMinutes,
         maxSessions: prev?.maxSessions ?? 50,
         expiresAt: null,
+        clock: null,
       }));
       queryClient.setQueryData(queryKeys.currentUser, null);
       queryClient.removeQueries({ predicate: (query) => !isCurrentUserQuery(query) && !isDemoStatusQuery(query) });
@@ -47,7 +74,8 @@ export function DemoBar({ idleTimeoutMinutes }: DemoBarProps) {
     },
   });
 
-  const problem = problemOf(resetMutation.error ?? exitMutation.error);
+  const problem = problemOf(resetMutation.error ?? exitMutation.error ?? clockError);
+  const busy = resetMutation.isPending || exitMutation.isPending;
 
   return (
     <div className="demo-bar" role="region" aria-label="Demo sandbox">
@@ -57,11 +85,39 @@ export function DemoBar({ idleTimeoutMinutes }: DemoBarProps) {
           Private in-memory plant · Master data read-only · Idle reset {idleTimeoutMinutes}m
         </span>
       </div>
+      {clock !== null && virtualNowMs !== null ? (
+        <div className="demo-clock" role="group" aria-label="Virtual factory clock">
+          <span className="demo-clock-time" data-testid="demo-clock-time">
+            {formatVirtualClock(virtualNowMs, timeZone)}
+          </span>
+          {interactionPaused ? (
+            <span className="demo-clock-paused-tag" role="status">
+              Paused while editing
+            </span>
+          ) : null}
+          <div className="demo-clock-speeds">
+            {SPEED_OPTIONS.map((option) => (
+              <button
+                key={option.speed}
+                type="button"
+                className="demo-bar-button demo-clock-speed-btn"
+                aria-pressed={clock.speed === option.speed}
+                disabled={busy || isUpdatingSpeed}
+                onClick={() => {
+                  setSpeed(option.speed);
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <div className="demo-bar-actions">
         <button
           type="button"
           className="demo-bar-button"
-          disabled={resetMutation.isPending || exitMutation.isPending}
+          disabled={busy}
           onClick={() => {
             resetMutation.mutate();
           }}
@@ -71,7 +127,7 @@ export function DemoBar({ idleTimeoutMinutes }: DemoBarProps) {
         <button
           type="button"
           className="demo-bar-button demo-bar-button-primary"
-          disabled={resetMutation.isPending || exitMutation.isPending}
+          disabled={busy}
           onClick={() => {
             exitMutation.mutate();
           }}

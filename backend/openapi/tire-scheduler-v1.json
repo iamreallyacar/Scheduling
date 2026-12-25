@@ -78,6 +78,36 @@
         }
       }
     },
+    "/api/v1/demo/clock": {
+      "put": {
+        "tags": [
+          "Demo"
+        ],
+        "operationId": "UpdateDemoClock",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDemoClockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/antiforgery-token": {
       "get": {
         "tags": [
@@ -2184,6 +2214,48 @@
           "Saturday"
         ]
       },
+      "DemoClockResponse": {
+        "required": [
+          "virtualNow",
+          "speed",
+          "speedMultiplier",
+          "interactionPaused",
+          "isRunning",
+          "serverTime"
+        ],
+        "type": "object",
+        "properties": {
+          "virtualNow": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "speed": {
+            "$ref": "#/components/schemas/DemoClockSpeed"
+          },
+          "speedMultiplier": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "interactionPaused": {
+            "type": "boolean"
+          },
+          "isRunning": {
+            "type": "boolean"
+          },
+          "serverTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DemoClockSpeed": {
+        "enum": [
+          "Paused",
+          "RealTime",
+          "Fast",
+          "TimeLapse"
+        ]
+      },
       "DemoStatusResponse": {
         "required": [
           "enabled",
@@ -2214,6 +2286,16 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "clock": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DemoClockResponse"
+              }
+            ]
           }
         }
       },
@@ -4171,6 +4253,27 @@
             "items": {
               "$ref": "#/components/schemas/LotPredecessorResponse"
             }
+          }
+        }
+      },
+      "UpdateDemoClockRequest": {
+        "type": "object",
+        "properties": {
+          "speed": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DemoClockSpeed"
+              }
+            ]
+          },
+          "interactionPaused": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },

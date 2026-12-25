@@ -71,8 +71,13 @@ internal sealed partial class DemoApiHandler
                 "Master data is read-only in Demo Mode.");
         }
 
-        DateTimeOffset now = _timeProvider.GetUtcNow();
+        DateTimeOffset realNow = _timeProvider.GetUtcNow();
         DemoState state = sandbox.State;
+        DateTimeOffset now;
+        lock (state.SyncRoot)
+        {
+            now = state.AdvanceClock(realNow);
+        }
 
         if (HttpMethods.IsGet(method))
         {

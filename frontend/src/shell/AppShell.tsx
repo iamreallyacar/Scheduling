@@ -7,6 +7,7 @@ import { forgetAntiforgeryToken } from '../api/request';
 import { useSignedInUser } from '../auth/signedInUser';
 import { PlantTimeZoneProvider } from '../calendar/PlantTimeZoneProvider';
 import { DemoBar } from '../demo/DemoBar';
+import { DemoClockProvider } from '../demo/DemoClockProvider';
 import { useDemoStatus } from '../demo/useDemoStatus';
 import { ProblemSummary } from '../forms/ProblemSummary';
 import { PageErrorBoundary } from './PageErrorBoundary';
@@ -31,7 +32,7 @@ export function AppShell() {
   });
 
   return (
-    <>
+    <DemoClockProvider>
       {activeDemo !== null ? <DemoBar idleTimeoutMinutes={activeDemo.idleTimeoutMinutes} /> : null}
       <header className="app-header" data-demo-mode={isDemoMode ? 'true' : undefined}>
         <span className="app-title">Tire Production Scheduler</span>
@@ -70,6 +71,6 @@ export function AppShell() {
           </PlantTimeZoneProvider>
         </PageErrorBoundary>
       </main>
-    </>
+    </DemoClockProvider>
   );
 }

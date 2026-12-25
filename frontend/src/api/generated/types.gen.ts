@@ -85,12 +85,24 @@ export type DashboardResponse = {
 
 export type DayOfWeek = 'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday';
 
+export type DemoClockResponse = {
+    virtualNow: string;
+    speed: DemoClockSpeed;
+    speedMultiplier: number;
+    interactionPaused: boolean;
+    isRunning: boolean;
+    serverTime: string;
+};
+
+export type DemoClockSpeed = 'Paused' | 'RealTime' | 'Fast' | 'TimeLapse';
+
 export type DemoStatusResponse = {
     enabled: boolean;
     active: boolean;
     idleTimeoutMinutes: number;
     maxSessions: number;
     expiresAt: null | string;
+    clock?: null | DemoClockResponse;
 };
 
 export type EarliestSlotResponse = {
@@ -562,6 +574,11 @@ export type UnscheduledLotResponse = {
     predecessors: Array<LotPredecessorResponse>;
 };
 
+export type UpdateDemoClockRequest = {
+    speed?: null | DemoClockSpeed;
+    interactionPaused?: null | boolean;
+};
+
 export type UpdateResourceRequest = {
     name: string;
     resourceTypeId: null | number;
@@ -633,6 +650,22 @@ export type ExitDemoSessionResponses = {
 };
 
 export type ExitDemoSessionResponse = ExitDemoSessionResponses[keyof ExitDemoSessionResponses];
+
+export type UpdateDemoClockData = {
+    body: UpdateDemoClockRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/demo/clock';
+};
+
+export type UpdateDemoClockResponses = {
+    /**
+     * OK
+     */
+    200: DemoStatusResponse;
+};
+
+export type UpdateDemoClockResponse = UpdateDemoClockResponses[keyof UpdateDemoClockResponses];
 
 export type GetAntiforgeryTokenData = {
     body?: never;

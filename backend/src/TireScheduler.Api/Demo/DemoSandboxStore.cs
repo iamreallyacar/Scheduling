@@ -84,7 +84,7 @@ internal sealed class DemoSandboxStore
             DemoSandbox created = new()
             {
                 Id = GenerateId(),
-                State = _template.CreateFreshState(),
+                State = CreateInitializedState(now),
                 LastAccessedUtc = now,
             };
             _sandboxes[created.Id] = created;
@@ -103,7 +103,7 @@ internal sealed class DemoSandboxStore
             {
                 lock (existing.State.SyncRoot)
                 {
-                    existing.State = _template.CreateFreshState();
+                    existing.State = CreateInitializedState(now);
                 }
 
                 existing.LastAccessedUtc = now;
@@ -115,13 +115,21 @@ internal sealed class DemoSandboxStore
             DemoSandbox created = new()
             {
                 Id = GenerateId(),
-                State = _template.CreateFreshState(),
+                State = CreateInitializedState(now),
                 LastAccessedUtc = now,
             };
             _sandboxes[created.Id] = created;
             createdNew = true;
             return created;
         }
+    }
+
+    private DemoState CreateInitializedState(DateTimeOffset realNow)
+    {
+        DemoState state = _template.CreateFreshState();
+        state.Clock = DemoClock.Create(realNow, DemoClockSpeed.RealTime);
+        state.AdvanceClock(realNow);
+        return state;
     }
 
     public void Remove(string? sandboxId)

@@ -7,6 +7,7 @@ import { SCHEDULE_VERSION } from '../api/scheduleVersion';
 import { useSignedInUser } from '../auth/signedInUser';
 import { formatPlantTime } from '../calendar/plantClock';
 import { usePlantTimeZone } from '../calendar/plantTimeZone';
+import { useDemoInteractionPause } from '../demo/demoClockContext';
 import { ConflictList } from './ConflictList';
 import { PlacementForm } from './PlacementForm';
 import type { PlacementTarget } from './placementTarget';
@@ -174,6 +175,9 @@ function ScheduleContent({ versionId, nowMs, firstDay, zoom, ...rangeActions }: 
   });
 
   const { preview: dragPreview } = useDragPreview(versionId, activeDrag);
+
+  // Automatically pause the virtual factory clock while dragging or editing a placement in the drawer.
+  useDemoInteractionPause(activeDrag !== null || lotInForm !== null || dropMutation.isPending);
 
   const dropProblem = problemOf(dropMutation.error);
   const dropError = dropProblem !== null && failedDropLabel !== null ? { label: failedDropLabel, problem: dropProblem } : null;

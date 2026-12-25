@@ -177,6 +177,15 @@ internal sealed class DemoState
 
     public int NextPlacementId { get; set; }
 
+    public DemoClock Clock { get; set; } = DemoClock.Create(DateTimeOffset.UtcNow);
+
+    public DateTimeOffset AdvanceClock(DateTimeOffset realNow)
+    {
+        DateTimeOffset virtualNow = Clock.Advance(realNow);
+        DemoSimulation.AdvanceTo(this, virtualNow);
+        return virtualNow;
+    }
+
     public DemoState DeepClone()
     {
         lock (SyncRoot)
@@ -260,6 +269,7 @@ internal sealed class DemoState
                 NextLotId = NextLotId,
                 NextVersionId = NextVersionId,
                 NextPlacementId = NextPlacementId,
+                Clock = Clock.DeepClone(),
             };
         }
     }
