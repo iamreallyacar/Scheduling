@@ -81,6 +81,7 @@ public sealed class DemoVirtualClockTests
         Assert.Equal(v3.AddMinutes(50), v4);
 
         // Time-lapse (3600x): 2 real seconds = 2 virtual hours
+        state.EventDirector.Enabled = false;
         state.Clock.Update(clock.GetUtcNow(), DemoClockSpeed.TimeLapse, interactionPaused: null);
         clock.Advance(TimeSpan.FromSeconds(2));
         DateTimeOffset v5 = state.AdvanceClock(clock.GetUtcNow());
@@ -131,6 +132,7 @@ public sealed class DemoVirtualClockTests
         Assert.Contains(ViolationsOf(r8), v => v.Rule == "R8");
 
         // Advance past PlannedEnd of first lot using TimeLapse (1 real second = 1 virtual hour)
+        state.EventDirector.Enabled = false;
         state.Clock.Update(clock.GetUtcNow(), DemoClockSpeed.TimeLapse, interactionPaused: null);
         TimeSpan remainingToEnd = firstPlacement.PlannedEnd - vMid;
         clock.Advance(TimeSpan.FromSeconds(Math.Ceiling(remainingToEnd.TotalHours)));
@@ -164,6 +166,7 @@ public sealed class DemoVirtualClockTests
             Reason = "Sensor fault",
         });
 
+        state.EventDirector.Enabled = false;
         state.Clock.Update(clock.GetUtcNow(), DemoClockSpeed.TimeLapse, interactionPaused: null);
 
         // Advance 2 hours -> 07:30 UTC: resource 8 is Down and appears in Dashboard.DownMachines
@@ -215,6 +218,7 @@ public sealed class DemoVirtualClockTests
             Reason = "Emergency stop",
         });
 
+        state.EventDirector.Enabled = false;
         state.Clock.Update(clock.GetUtcNow(), DemoClockSpeed.TimeLapse, interactionPaused: null);
         clock.Advance(TimeSpan.FromSeconds(2)); // 07:30 UTC (past first.PlannedStart)
         state.AdvanceClock(clock.GetUtcNow());

@@ -90,11 +90,51 @@ export type DemoClockResponse = {
     speed: DemoClockSpeed;
     speedMultiplier: number;
     interactionPaused: boolean;
+    eventPaused?: boolean;
     isRunning: boolean;
     serverTime: string;
 };
 
 export type DemoClockSpeed = 'Paused' | 'RealTime' | 'Fast' | 'TimeLapse';
+
+export type DemoEventsResponse = {
+    autoPilot: boolean;
+    events: Array<DemoFactoryEventResponse>;
+    pendingRushOrder?: null | DemoPendingRushOrderResponse;
+    pendingConflict?: null | DemoPendingConflictResponse;
+};
+
+export type DemoFactoryEventResponse = {
+    id: number;
+    type: DemoFactoryEventType;
+    timestamp: string;
+    title: string;
+    message: string;
+    orderId?: null | number;
+    orderNo?: null | string;
+    resourceId?: null | number;
+    resourceName?: null | string;
+    lotId?: null | number;
+    conflictCount?: number;
+};
+
+export type DemoFactoryEventType = 'RushOrderInjected' | 'RushOrderCommitted' | 'MachineBreakdown' | 'AutoRescheduled';
+
+export type DemoPendingConflictResponse = {
+    unavailabilityId: number;
+    resourceId: number;
+    resourceName: string;
+    reason: string;
+    lotIds: Array<number>;
+    autoPilotResolving: boolean;
+};
+
+export type DemoPendingRushOrderResponse = {
+    orderId: number;
+    orderNo: string;
+    dueDate: string;
+    lots: Array<ProposalLotResponse>;
+};
 
 export type DemoStatusResponse = {
     enabled: boolean;
@@ -103,6 +143,7 @@ export type DemoStatusResponse = {
     maxSessions: number;
     expiresAt: null | string;
     clock?: null | DemoClockResponse;
+    demoEvents?: null | DemoEventsResponse;
 };
 
 export type EarliestSlotResponse = {
@@ -577,6 +618,7 @@ export type UnscheduledLotResponse = {
 export type UpdateDemoClockRequest = {
     speed?: null | DemoClockSpeed;
     interactionPaused?: null | boolean;
+    autoPilot?: null | boolean;
 };
 
 export type UpdateResourceRequest = {
@@ -666,6 +708,38 @@ export type UpdateDemoClockResponses = {
 };
 
 export type UpdateDemoClockResponse = UpdateDemoClockResponses[keyof UpdateDemoClockResponses];
+
+export type AutoRescheduleDemoConflictsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/demo/conflicts/auto-reschedule';
+};
+
+export type AutoRescheduleDemoConflictsResponses = {
+    /**
+     * OK
+     */
+    200: DemoStatusResponse;
+};
+
+export type AutoRescheduleDemoConflictsResponse = AutoRescheduleDemoConflictsResponses[keyof AutoRescheduleDemoConflictsResponses];
+
+export type FixDemoConflictsManuallyData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/demo/conflicts/fix-manually';
+};
+
+export type FixDemoConflictsManuallyResponses = {
+    /**
+     * OK
+     */
+    200: DemoStatusResponse;
+};
+
+export type FixDemoConflictsManuallyResponse = FixDemoConflictsManuallyResponses[keyof FixDemoConflictsManuallyResponses];
 
 export type GetAntiforgeryTokenData = {
     body?: never;

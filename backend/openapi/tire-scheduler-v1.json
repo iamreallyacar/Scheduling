@@ -108,6 +108,46 @@
         }
       }
     },
+    "/api/v1/demo/conflicts/auto-reschedule": {
+      "post": {
+        "tags": [
+          "Demo"
+        ],
+        "operationId": "AutoRescheduleDemoConflicts",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/demo/conflicts/fix-manually": {
+      "post": {
+        "tags": [
+          "Demo"
+        ],
+        "operationId": "FixDemoConflictsManually",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/antiforgery-token": {
       "get": {
         "tags": [
@@ -2239,6 +2279,9 @@
           "interactionPaused": {
             "type": "boolean"
           },
+          "eventPaused": {
+            "type": "boolean"
+          },
           "isRunning": {
             "type": "boolean"
           },
@@ -2255,6 +2298,183 @@
           "Fast",
           "TimeLapse"
         ]
+      },
+      "DemoEventsResponse": {
+        "required": [
+          "autoPilot",
+          "events"
+        ],
+        "type": "object",
+        "properties": {
+          "autoPilot": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DemoFactoryEventResponse"
+            }
+          },
+          "pendingRushOrder": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DemoPendingRushOrderResponse"
+              }
+            ]
+          },
+          "pendingConflict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DemoPendingConflictResponse"
+              }
+            ]
+          }
+        }
+      },
+      "DemoFactoryEventResponse": {
+        "required": [
+          "id",
+          "type",
+          "timestamp",
+          "title",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "type": {
+            "$ref": "#/components/schemas/DemoFactoryEventType"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "orderNo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "resourceId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "resourceName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lotId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "conflictCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DemoFactoryEventType": {
+        "enum": [
+          "RushOrderInjected",
+          "RushOrderCommitted",
+          "MachineBreakdown",
+          "AutoRescheduled"
+        ]
+      },
+      "DemoPendingConflictResponse": {
+        "required": [
+          "unavailabilityId",
+          "resourceId",
+          "resourceName",
+          "reason",
+          "lotIds",
+          "autoPilotResolving"
+        ],
+        "type": "object",
+        "properties": {
+          "unavailabilityId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resourceId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resourceName": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "lotIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "autoPilotResolving": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DemoPendingRushOrderResponse": {
+        "required": [
+          "orderId",
+          "orderNo",
+          "dueDate",
+          "lots"
+        ],
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "lots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProposalLotResponse"
+            }
+          }
+        }
       },
       "DemoStatusResponse": {
         "required": [
@@ -2294,6 +2514,16 @@
               },
               {
                 "$ref": "#/components/schemas/DemoClockResponse"
+              }
+            ]
+          },
+          "demoEvents": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DemoEventsResponse"
               }
             ]
           }
@@ -4270,6 +4500,12 @@
             ]
           },
           "interactionPaused": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "autoPilot": {
             "type": [
               "null",
               "boolean"

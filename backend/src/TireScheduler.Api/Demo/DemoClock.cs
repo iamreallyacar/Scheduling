@@ -24,22 +24,35 @@ internal sealed class DemoClock
 
     public bool InteractionPaused { get; private set; }
 
-    public bool IsRunning => !InteractionPaused && Speed != DemoClockSpeed.Paused;
+    public bool EventPaused { get; private set; }
+
+    public bool IsRunning => !InteractionPaused && !EventPaused && Speed != DemoClockSpeed.Paused;
 
     public int EffectiveMultiplier => IsRunning ? MultiplierOf(Speed) : 0;
 
-    private DemoClock(DateTimeOffset virtualUtc, DateTimeOffset realUtc, DemoClockSpeed speed, bool interactionPaused)
+    private DemoClock(DateTimeOffset virtualUtc, DateTimeOffset realUtc, DemoClockSpeed speed, bool interactionPaused, bool eventPaused)
     {
         AnchorVirtualUtc = virtualUtc.ToUniversalTime();
         AnchorRealUtc = realUtc.ToUniversalTime();
         Speed = speed;
         InteractionPaused = interactionPaused;
+        EventPaused = eventPaused;
     }
 
     public static DemoClock Create(DateTimeOffset realNow, DemoClockSpeed initialSpeed = DemoClockSpeed.RealTime)
     {
         DateTimeOffset utcNow = realNow.ToUniversalTime();
-        return new DemoClock(utcNow, utcNow, initialSpeed, interactionPaused: false);
+        return new DemoClock(utcNow, utcNow, initialSpeed, interactionPaused: false, eventPaused: false);
+    }
+
+    public void SetEventPaused(bool paused)
+    {
+        EventPaused = paused;
+    }
+
+    public void PauseByUser()
+    {
+        Speed = DemoClockSpeed.Paused;
     }
 
     public static int MultiplierOf(DemoClockSpeed speed) => speed switch
@@ -90,7 +103,7 @@ internal sealed class DemoClock
         return virtualNow;
     }
 
-    public DemoClock DeepClone() => new(AnchorVirtualUtc, AnchorRealUtc, Speed, InteractionPaused);
+    public DemoClock DeepClone() => new(AnchorVirtualUtc, AnchorRealUtc, Speed, InteractionPaused, EventPaused);
 
     public DemoClockResponse ToResponse(DateTimeOffset realNow)
     {
@@ -101,6 +114,7 @@ internal sealed class DemoClock
             Speed = Speed,
             SpeedMultiplier = EffectiveMultiplier,
             InteractionPaused = InteractionPaused,
+            EventPaused = EventPaused,
             IsRunning = IsRunning,
             ServerTime = realNow.ToUniversalTime(),
         };

@@ -179,10 +179,13 @@ internal sealed class DemoState
 
     public DemoClock Clock { get; set; } = DemoClock.Create(DateTimeOffset.UtcNow);
 
+    public DemoEventDirector EventDirector { get; set; } = DemoEventDirector.Create();
+
     public DateTimeOffset AdvanceClock(DateTimeOffset realNow)
     {
         DateTimeOffset virtualNow = Clock.Advance(realNow);
         DemoSimulation.AdvanceTo(this, virtualNow);
+        EventDirector.Advance(this, virtualNow, realNow);
         return virtualNow;
     }
 
@@ -270,6 +273,7 @@ internal sealed class DemoState
                 NextVersionId = NextVersionId,
                 NextPlacementId = NextPlacementId,
                 Clock = Clock.DeepClone(),
+                EventDirector = EventDirector.DeepClone(),
             };
         }
     }

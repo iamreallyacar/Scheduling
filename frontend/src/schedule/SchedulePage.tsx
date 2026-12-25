@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { placeLot } from '../api/generated/endpoints.gen';
 import { problemOf } from '../api/problem';
@@ -7,14 +7,15 @@ import { SCHEDULE_VERSION } from '../api/scheduleVersion';
 import { useSignedInUser } from '../auth/signedInUser';
 import { formatPlantTime } from '../calendar/plantClock';
 import { usePlantTimeZone } from '../calendar/plantTimeZone';
-import { useDemoInteractionPause } from '../demo/demoClockContext';
+import { useDemoClock, useDemoInteractionPause } from '../demo/demoClockContext';
 import { ConflictList } from './ConflictList';
 import { PlacementForm } from './PlacementForm';
-import type { PlacementTarget } from './placementTarget';
+import { placementTargetOf, type PlacementTarget } from './placementTarget';
 import { ScenarioSwitcherBar } from './ScenarioSwitcherBar';
 import { useScheduleVersions } from './scheduleQueries';
 import { ScheduleTimeline } from './ScheduleTimeline';
 import { barsOf } from './timelineBars';
+import type { ProposedTimelineBar } from './TimelineChart';
 import { computeEarliestAllowedStartUtc } from './timelineDrag';
 import { addDays, DAYS_SHOWN, firstDayHolding, isPlantDate, plantToday, type TimelineZoom } from './timelineRange';
 import { UnscheduledLotQueue } from './UnscheduledLotQueue';
@@ -59,8 +60,22 @@ export function SchedulePage() {
             selectedVersion={selectedVersion}
             onSelectVersion={selectVersion}
           />
-        ) : (
+        ) : selectedVersionId === SCHEDULE_VERSION ? (
           <p className="schedule-version">Version: Live</p>
+        ) : versionsQuery.isError ? (
+          <p className="problem" role="alert">
+            Could not load schedule versions.{' '}
+            <button
+              type="button"
+              onClick={() => {
+                void versionsQuery.refetch();
+              }}
+            >
+              Retry
+            </button>
+          </p>
+        ) : (
+          <p className="schedule-version">Loading schedule version…</p>
         )}
       </div>
       <ScheduleOfRange versionId={selectedVersionId} />
@@ -174,10 +189,34 @@ function ScheduleContent({ versionId, nowMs, firstDay, zoom, ...rangeActions }: 
     },
   });
 
-  const { preview: dragPreview } = useDragPreview(versionId, activeDrag);
+  const { preview: dragPreview, previewError: dragPreviewError } = useDragPreview(versionId, activeDrag);
 
   // Automatically pause the virtual factory clock while dragging or editing a placement in the drawer.
   useDemoInteractionPause(activeDrag !== null || lotInForm !== null || dropMutation.isPending);
+
+  const { pendingRushOrder, focusedLotId, clearFocusLot } = useDemoClock();
+  const isLiveVersion = versionId === SCHEDULE_VERSION;
+  const rushProposedBars = useMemo<readonly ProposedTimelineBar[]>(() => {
+    if (!isLiveVersion || pendingRushOrder === null) {
+      return [];
+    }
+    return pendingRushOrder.lots.map((lot) => ({
+      lotId: lot.lotId,
+      resourceId: lot.resource.id,
+      plannedStart: lot.plannedStart,
+      plannedEnd: lot.plannedEnd,
+      label: `${pendingRushOrder.orderNo}/L${String(lot.lotNo)}`,
+    }));
+  }, [isLiveVersion, pendingRushOrder]);
+
+  const focusedTarget = useMemo<PlacementTarget | null>(() => {
+    if (!canPlan || focusedLotId === null || timelineView.timeline.data === undefined) {
+      return null;
+    }
+    const bar = barsOf(timelineView.timeline.data).find((b) => b.placement.lotId === focusedLotId);
+    return bar !== undefined ? placementTargetOf(bar.placement, bar.resource.id) : null;
+  }, [canPlan, focusedLotId, timelineView.timeline.data]);
+  const activeLotInForm = lotInForm ?? focusedTarget;
 
   const dropProblem = problemOf(dropMutation.error);
   const dropError = dropProblem !== null && failedDropLabel !== null ? { label: failedDropLabel, problem: dropProblem } : null;
@@ -187,22 +226,24 @@ function ScheduleContent({ versionId, nowMs, firstDay, zoom, ...rangeActions }: 
         timelineView.setSelectedPlacementId(null);
         dropMutation.reset();
         setFailedDropLabel(null);
+        clearFocusLot();
         setLotInForm(target);
       }
     : null;
 
   return (
     <>
-      {lotInForm !== null && (
+      {activeLotInForm !== null && (
         <div className="schedule-drawer schedule-drawer-form">
           <PlacementForm
             // A new key gives the form fresh state when another lot is chosen.
-            key={lotInForm.lotId}
-            target={lotInForm}
+            key={activeLotInForm.lotId}
+            target={activeLotInForm}
             versionId={versionId}
             renderConflictLink={timelineView.renderConflictLink}
             onClose={() => {
               setLotInForm(null);
+              clearFocusLot();
             }}
           />
         </div>
@@ -242,6 +283,7 @@ function ScheduleContent({ versionId, nowMs, firstDay, zoom, ...rangeActions }: 
           dropMutation.reset();
           setFailedDropLabel(null);
         }}
+        proposedBars={rushProposedBars}
         {...rangeActions}
       />
       {activeDrag !== null && activeDrag.targetResourceId === null && (
@@ -263,8 +305,8 @@ function ScheduleContent({ versionId, nowMs, firstDay, zoom, ...rangeActions }: 
               {dragPreview?.plannedEnd != null ? ` → ${formatPlantTime(dragPreview.plannedEnd, timeZone)}` : ''}
             </span>
           </div>
-          {dragPreview !== null &&
-            (dragPreview.isValid ? (
+          {dragPreview !== null ? (
+            dragPreview.isValid ? (
               <p className="drag-preview-status-valid">Valid slot</p>
             ) : (
               <ul className="drag-preview-violations">
@@ -274,7 +316,10 @@ function ScheduleContent({ versionId, nowMs, firstDay, zoom, ...rangeActions }: 
                   </li>
                 ))}
               </ul>
-            ))}
+            )
+          ) : dragPreviewError ? (
+            <p className="drag-preview-violations">Preview unavailable</p>
+          ) : null}
         </div>
       )}
       <div className="schedule-lower">

@@ -8,6 +8,7 @@ import { useSignedInUser } from '../auth/signedInUser';
 import { PlantTimeZoneProvider } from '../calendar/PlantTimeZoneProvider';
 import { DemoBar } from '../demo/DemoBar';
 import { DemoClockProvider } from '../demo/DemoClockProvider';
+import { DemoFactoryFeed } from '../demo/DemoFactoryFeed';
 import { useDemoStatus } from '../demo/useDemoStatus';
 import { ProblemSummary } from '../forms/ProblemSummary';
 import { PageErrorBoundary } from './PageErrorBoundary';
@@ -71,6 +72,7 @@ export function AppShell() {
           </PlantTimeZoneProvider>
         </PageErrorBoundary>
       </main>
+      {activeDemo !== null ? <DemoFactoryFeed /> : null}
     </DemoClockProvider>
   );
 }

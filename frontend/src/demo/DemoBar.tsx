@@ -42,7 +42,17 @@ export function DemoBar({ idleTimeoutMinutes }: DemoBarProps) {
   const navigate = useNavigate();
   const calendars = useCalendars();
   const timeZone = calendars.data?.[0]?.timeZone ?? 'UTC';
-  const { clock, virtualNowMs, interactionPaused, setSpeed, isUpdatingSpeed, clockError } = useDemoClock();
+  const {
+    clock,
+    virtualNowMs,
+    interactionPaused,
+    eventPaused,
+    autoPilot,
+    setSpeed,
+    setAutoPilot,
+    isUpdatingSpeed,
+    clockError,
+  } = useDemoClock();
 
   const resetMutation = useMutation({
     mutationFn: resetDemoSession,
@@ -90,7 +100,11 @@ export function DemoBar({ idleTimeoutMinutes }: DemoBarProps) {
           <span className="demo-clock-time" data-testid="demo-clock-time">
             {formatVirtualClock(virtualNowMs, timeZone)}
           </span>
-          {interactionPaused ? (
+          {eventPaused ? (
+            <span className="demo-clock-paused-tag demo-clock-conflict-tag" role="status">
+              Paused: conflict
+            </span>
+          ) : interactionPaused ? (
             <span className="demo-clock-paused-tag" role="status">
               Paused while editing
             </span>
@@ -111,6 +125,18 @@ export function DemoBar({ idleTimeoutMinutes }: DemoBarProps) {
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            className="demo-bar-button demo-clock-speed-btn demo-autopilot-btn"
+            aria-pressed={autoPilot}
+            disabled={busy || isUpdatingSpeed}
+            title="Auto-pilot briefly highlights breakdown conflicts before auto-rescheduling and continuing playback."
+            onClick={() => {
+              setAutoPilot(!autoPilot);
+            }}
+          >
+            Auto-pilot
+          </button>
         </div>
       ) : null}
       <div className="demo-bar-actions">

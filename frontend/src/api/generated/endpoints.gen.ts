@@ -17,6 +17,12 @@ export const exitDemoSession = () =>
 export const updateDemoClock = (body: Api.UpdateDemoClockData['body']) =>
   requestApi<Api.UpdateDemoClockResponse>('PUT', { url: '/api/v1/demo/clock', body } satisfies Api.UpdateDemoClockData);
 
+export const autoRescheduleDemoConflicts = () =>
+  requestApi<Api.AutoRescheduleDemoConflictsResponse>('POST', { url: '/api/v1/demo/conflicts/auto-reschedule' } satisfies Api.AutoRescheduleDemoConflictsData);
+
+export const fixDemoConflictsManually = () =>
+  requestApi<Api.FixDemoConflictsManuallyResponse>('POST', { url: '/api/v1/demo/conflicts/fix-manually' } satisfies Api.FixDemoConflictsManuallyData);
+
 export const getAntiforgeryToken = () =>
   requestApi<Api.GetAntiforgeryTokenResponse>('GET', { url: '/api/v1/auth/antiforgery-token' } satisfies Api.GetAntiforgeryTokenData);
 

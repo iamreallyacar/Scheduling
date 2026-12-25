@@ -5,7 +5,7 @@ import { QueryResult } from '../forms/QueryResult';
 import { LotPopover } from './LotPopover';
 import { placementTargetOf, type PlacementTarget } from './placementTarget';
 import { barsOf } from './timelineBars';
-import { TimelineChart } from './TimelineChart';
+import { TimelineChart, type ProposedTimelineBar } from './TimelineChart';
 import type { TimelineZoom } from './timelineRange';
 import { TimelineToolbar } from './TimelineToolbar';
 import type { ActiveDragState } from './useTimelineDrag';
@@ -15,7 +15,7 @@ import { ViolationList } from './ViolationList';
 // A placement the loaded conflict list does not hold breaks no rule.
 const NO_VIOLATIONS: readonly RuleViolation[] = [];
 
-export interface DropError {
+interface DropError {
   label: string;
   problem: ApiProblem;
 }
@@ -36,6 +36,7 @@ interface ScheduleTimelineProps {
   consumeSuppressClick?: () => boolean;
   dropError?: DropError | null;
   onDismissDropError?: () => void;
+  proposedBars?: readonly ProposedTimelineBar[];
 }
 
 /** The timeline with its toolbar, the conflict marker notice and the popover of the selected bar. */
@@ -50,6 +51,7 @@ export function ScheduleTimeline({
   consumeSuppressClick,
   dropError = null,
   onDismissDropError,
+  proposedBars = [],
   ...rangeActions
 }: ScheduleTimelineProps) {
   const { firstDay, lastDay, zoom, timeline, conflictedPlacements, selectedPlacementId, resourceTypeId, onlyConflicted, renderConflictLink } = view;
@@ -138,6 +140,7 @@ export function ScheduleTimeline({
                 dragPreview={dragPreview}
                 onStartPlacementDrag={onStartPlacementDrag}
                 consumeSuppressClick={consumeSuppressClick}
+                proposedBars={proposedBars}
               />
             </>
           );

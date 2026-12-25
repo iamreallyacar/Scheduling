@@ -75,6 +75,8 @@ public static class DemoSandboxExtensions
         demo.MapPost("/reset", ResetSession).WithName("ResetDemoSession").AllowAnonymous();
         demo.MapPost("/exit", ExitSession).WithName("ExitDemoSession").AllowAnonymous();
         demo.MapPut("/clock", UpdateClock).WithName("UpdateDemoClock").AllowAnonymous();
+        demo.MapPost("/conflicts/auto-reschedule", AutoRescheduleConflicts).WithName("AutoRescheduleDemoConflicts").AllowAnonymous();
+        demo.MapPost("/conflicts/fix-manually", FixConflictsManually).WithName("FixDemoConflictsManually").AllowAnonymous();
     }
 
     private static Ok<DemoStatusResponse> GetStatus(
@@ -169,8 +171,73 @@ public static class DemoSandboxExtensions
         DemoState state = sandbox.State;
         lock (state.SyncRoot)
         {
+            if (request.AutoPilot is { } autoPilot)
+            {
+                state.EventDirector.ClearEventPauseOnAutoPilotToggle(state, autoPilot);
+            }
+
             DateTimeOffset virtualNow = state.Clock.Update(realNow, request.Speed, request.InteractionPaused);
             DemoSimulation.AdvanceTo(state, virtualNow);
+            state.EventDirector.Advance(state, virtualNow, realNow);
+        }
+
+        return TypedResults.Ok(BuildStatus(opts, store, sandbox, realNow));
+    }
+
+    private static Ok<DemoStatusResponse> AutoRescheduleConflicts(
+        HttpContext httpContext,
+        IOptions<DemoOptions> options,
+        DemoSandboxStore store,
+        TimeProvider timeProvider)
+    {
+        DemoOptions opts = options.Value;
+        if (!opts.Enabled || httpContext.User.Identity?.IsAuthenticated == true)
+        {
+            throw ApiProblemException.NotFound("No active demo sandbox.");
+        }
+
+        httpContext.Request.Cookies.TryGetValue(DemoOptions.CookieName, out string? existingId);
+        DemoSandbox? sandbox = store.TryGet(existingId);
+        if (sandbox is null)
+        {
+            throw ApiProblemException.NotFound("No active demo sandbox.");
+        }
+
+        DateTimeOffset realNow = timeProvider.GetUtcNow();
+        DemoState state = sandbox.State;
+        lock (state.SyncRoot)
+        {
+            DateTimeOffset virtualNow = state.AdvanceClock(realNow);
+            state.EventDirector.AutoReschedule(state, virtualNow, resumeClock: true);
+        }
+
+        return TypedResults.Ok(BuildStatus(opts, store, sandbox, realNow));
+    }
+
+    private static Ok<DemoStatusResponse> FixConflictsManually(
+        HttpContext httpContext,
+        IOptions<DemoOptions> options,
+        DemoSandboxStore store,
+        TimeProvider timeProvider)
+    {
+        DemoOptions opts = options.Value;
+        if (!opts.Enabled || httpContext.User.Identity?.IsAuthenticated == true)
+        {
+            throw ApiProblemException.NotFound("No active demo sandbox.");
+        }
+
+        httpContext.Request.Cookies.TryGetValue(DemoOptions.CookieName, out string? existingId);
+        DemoSandbox? sandbox = store.TryGet(existingId);
+        if (sandbox is null)
+        {
+            throw ApiProblemException.NotFound("No active demo sandbox.");
+        }
+
+        DateTimeOffset realNow = timeProvider.GetUtcNow();
+        DemoState state = sandbox.State;
+        lock (state.SyncRoot)
+        {
+            state.EventDirector.DismissForManualFix(state);
         }
 
         return TypedResults.Ok(BuildStatus(opts, store, sandbox, realNow));
@@ -190,6 +257,7 @@ public static class DemoSandboxExtensions
     private static DemoStatusResponse BuildStatus(DemoOptions opts, DemoSandboxStore store, DemoSandbox? sandbox, DateTimeOffset realNow)
     {
         DemoClockResponse? clock = null;
+        DemoEventsResponse? demoEvents = null;
         if (sandbox is not null)
         {
             DemoState state = sandbox.State;
@@ -202,9 +270,11 @@ public static class DemoSandboxExtensions
                     Speed = state.Clock.Speed,
                     SpeedMultiplier = state.Clock.EffectiveMultiplier,
                     InteractionPaused = state.Clock.InteractionPaused,
+                    EventPaused = state.Clock.EventPaused,
                     IsRunning = state.Clock.IsRunning,
                     ServerTime = realNow.ToUniversalTime(),
                 };
+                demoEvents = state.EventDirector.ToResponse();
             }
         }
 
@@ -216,6 +286,7 @@ public static class DemoSandboxExtensions
             MaxSessions = Math.Max(1, opts.MaxSessions),
             ExpiresAt = sandbox is null ? null : store.ExpiresAt(sandbox),
             Clock = clock,
+            DemoEvents = demoEvents,
         };
     }
 

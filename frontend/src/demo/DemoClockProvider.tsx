@@ -1,7 +1,14 @@
 import { useMutation, useQueryClient, type Query } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { queryKeys } from '../api/queryKeys';
-import { getDemoStatus, updateDemoClock, type DemoClockSpeed } from './demoApi';
+import {
+  autoRescheduleDemoConflicts,
+  fixDemoConflictsManually,
+  getDemoStatus,
+  updateDemoClock,
+  type DemoClockSpeed,
+  type DemoFactoryEventResponse,
+} from './demoApi';
 import { DemoClockContext, type DemoClockContextValue } from './demoClockContext';
 import { useDemoStatus } from './useDemoStatus';
 
@@ -9,6 +16,7 @@ const FAST_INTERPOLATION_MS = 100;
 const REALTIME_INTERPOLATION_MS = 1_000;
 const FAST_SYNC_MS = 2_000;
 const REALTIME_SYNC_MS = 15_000;
+const EMPTY_EVENTS: readonly DemoFactoryEventResponse[] = [];
 
 function isLiveOperationalQuery(query: Query): boolean {
   const area = query.queryKey[0];
@@ -17,15 +25,24 @@ function isLiveOperationalQuery(query: Query): boolean {
 
 /**
  * Maintains client-side interpolation of the server-authoritative demo virtual clock,
- * periodic operational state sync while running, and automatic pause/resume during drag/drawer edits.
+ * periodic operational state sync while running, factory event feed state, and automatic
+ * pause/resume during drag/drawer edits.
  */
 export function DemoClockProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const demoStatus = useDemoStatus();
   const isDemoActive = demoStatus.data?.active === true;
   const clock = isDemoActive ? (demoStatus.data?.clock ?? null) : null;
+  const demoEvents = isDemoActive ? (demoStatus.data?.demoEvents ?? null) : null;
+  const events = demoEvents?.events ?? EMPTY_EVENTS;
+  const autoPilot = demoEvents?.autoPilot ?? false;
+  const pendingRushOrder = demoEvents?.pendingRushOrder ?? null;
+  const pendingConflict = demoEvents?.pendingConflict ?? null;
+  const hasPendingPreviewOrHighlight =
+    pendingRushOrder !== null || pendingConflict?.autoPilotResolving === true;
 
   const [localInteractionPaused, setLocalInteractionPaused] = useState(false);
+  const [focusedLotId, setFocusedLotId] = useState<number | null>(null);
   const [tick, setTick] = useState<{ key: string; virtualNowMs: number } | null>(null);
 
   const interactionCountRef = useRef(0);
@@ -49,10 +66,37 @@ export function DemoClockProvider({ children }: { children: ReactNode }) {
     },
   });
 
+  const autoPilotMutation = useMutation({
+    mutationFn: (enabled: boolean) => updateDemoClock({ autoPilot: enabled }),
+    meta: { skipsQueryRefresh: true },
+    onSuccess: (status) => {
+      queryClient.setQueryData(queryKeys.demoStatus, status);
+      invalidateOperational();
+    },
+  });
+
+  const autoRescheduleMutation = useMutation({
+    mutationFn: autoRescheduleDemoConflicts,
+    meta: { skipsQueryRefresh: true },
+    onSuccess: (status) => {
+      queryClient.setQueryData(queryKeys.demoStatus, status);
+      invalidateOperational();
+    },
+  });
+
+  const fixManuallyMutation = useMutation({
+    mutationFn: fixDemoConflictsManually,
+    meta: { skipsQueryRefresh: true },
+    onSuccess: (status) => {
+      queryClient.setQueryData(queryKeys.demoStatus, status);
+      invalidateOperational();
+    },
+  });
+
   const clockKey =
     clock === null
       ? null
-      : `${clock.virtualNow}|${clock.speed}|${String(clock.speedMultiplier)}|${String(clock.interactionPaused)}|${String(localInteractionPaused)}`;
+      : `${clock.virtualNow}|${clock.speed}|${String(clock.speedMultiplier)}|${String(clock.interactionPaused)}|${String(clock.eventPaused ?? false)}|${String(localInteractionPaused)}`;
 
   // Smooth client-side interpolation anchored to each authoritative server clock snapshot.
   useEffect(() => {
@@ -78,14 +122,13 @@ export function DemoClockProvider({ children }: { children: ReactNode }) {
     };
   }, [clock, clockKey, localInteractionPaused]);
 
-  // Periodic server sync while running so automatic lot starts/completions, unavailabilities,
-  // and KPIs stay live across Timeline, Dashboard, Orders, and Machines.
+  // Periodic server sync while running (or while a rush-order preview / auto-pilot highlight is pending).
   useEffect(() => {
-    if (!isDemoActive || clock === null || !clock.isRunning || localInteractionPaused) {
+    if (!isDemoActive || clock === null || (!clock.isRunning && !hasPendingPreviewOrHighlight) || localInteractionPaused) {
       return;
     }
 
-    const syncMs = clock.speedMultiplier >= 60 ? FAST_SYNC_MS : REALTIME_SYNC_MS;
+    const syncMs = hasPendingPreviewOrHighlight || clock.speedMultiplier >= 60 ? FAST_SYNC_MS : REALTIME_SYNC_MS;
     const timer = setInterval(() => {
       if (syncInFlightRef.current) {
         return;
@@ -109,7 +152,7 @@ export function DemoClockProvider({ children }: { children: ReactNode }) {
     return () => {
       clearInterval(timer);
     };
-  }, [clock, invalidateOperational, isDemoActive, localInteractionPaused, queryClient]);
+  }, [clock, hasPendingPreviewOrHighlight, invalidateOperational, isDemoActive, localInteractionPaused, queryClient]);
 
   const acquireInteractionPause = useCallback(() => {
     interactionCountRef.current += 1;
@@ -149,6 +192,29 @@ export function DemoClockProvider({ children }: { children: ReactNode }) {
     [speedMutation],
   );
 
+  const setAutoPilot = useCallback(
+    (enabled: boolean) => {
+      autoPilotMutation.mutate(enabled);
+    },
+    [autoPilotMutation],
+  );
+
+  const autoReschedule = useCallback(() => {
+    autoRescheduleMutation.mutate();
+  }, [autoRescheduleMutation]);
+
+  const fixManually = useCallback(() => {
+    fixManuallyMutation.mutate();
+  }, [fixManuallyMutation]);
+
+  const requestFocusLot = useCallback((lotId: number) => {
+    setFocusedLotId(lotId);
+  }, []);
+
+  const clearFocusLot = useCallback(() => {
+    setFocusedLotId(null);
+  }, []);
+
   const virtualNowMs =
     clock === null ? null : tick !== null && tick.key === clockKey ? tick.virtualNowMs : Date.parse(clock.virtualNow);
 
@@ -158,18 +224,46 @@ export function DemoClockProvider({ children }: { children: ReactNode }) {
       clock,
       virtualNowMs,
       interactionPaused: (clock?.interactionPaused ?? false) || localInteractionPaused,
+      eventPaused: clock?.eventPaused ?? false,
+      autoPilot,
+      events,
+      pendingRushOrder,
+      pendingConflict,
+      focusedLotId,
+      requestFocusLot,
+      clearFocusLot,
       setSpeed,
-      isUpdatingSpeed: speedMutation.isPending,
-      clockError: speedMutation.error,
+      setAutoPilot,
+      autoReschedule,
+      fixManually,
+      isUpdatingSpeed: speedMutation.isPending || autoPilotMutation.isPending,
+      isResolvingConflict: autoRescheduleMutation.isPending || fixManuallyMutation.isPending,
+      clockError: speedMutation.error ?? autoPilotMutation.error ?? autoRescheduleMutation.error ?? fixManuallyMutation.error,
       acquireInteractionPause,
       releaseInteractionPause,
     }),
     [
       acquireInteractionPause,
+      autoPilot,
+      autoPilotMutation.error,
+      autoPilotMutation.isPending,
+      autoReschedule,
+      autoRescheduleMutation.error,
+      autoRescheduleMutation.isPending,
+      clearFocusLot,
       clock,
+      events,
+      fixManually,
+      fixManuallyMutation.error,
+      fixManuallyMutation.isPending,
+      focusedLotId,
       isDemoActive,
       localInteractionPaused,
+      pendingConflict,
+      pendingRushOrder,
       releaseInteractionPause,
+      requestFocusLot,
+      setAutoPilot,
       setSpeed,
       speedMutation.error,
       speedMutation.isPending,

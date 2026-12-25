@@ -30,6 +30,8 @@ public sealed class RolePolicyTests(SchedulerApiFixture api) : IClassFixture<Sch
         "POST /api/v1/demo/reset",
         "POST /api/v1/demo/exit",
         "PUT /api/v1/demo/clock",
+        "POST /api/v1/demo/conflicts/auto-reschedule",
+        "POST /api/v1/demo/conflicts/fix-manually",
         $"GET {HealthEndpoints.LivePath}",
         $"GET {HealthEndpoints.ReadyPath}",
         "GET /{*path}",
