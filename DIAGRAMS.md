@@ -38,7 +38,6 @@ flowchart TD
     mod_Demo --> mod_MasterData
     mod_Demo --> mod_Orders
     mod_Demo --> mod_Progress
-    mod_Demo --> mod_Queries
     mod_Demo --> mod_Scheduling
     mod_Orders --> mod_Engine
     mod_Orders --> mod_MasterData

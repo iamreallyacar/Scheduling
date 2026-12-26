@@ -14,8 +14,9 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSchedulerErrorHandling();
 builder.Services.AddOpenApi();
-// Server code reads "now" only through TimeProvider, so tests can fix the clock.
+// Server code reads "now" through TimeProvider (or RequestTimeProvider for demo virtual time).
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<RequestTimeProvider>();
 builder.Services.AddSchedulerDatabase();
 builder.Services.AddSchedulerHealthChecks();
 builder.Services.AddAccessPolicies();

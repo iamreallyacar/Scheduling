@@ -4,7 +4,7 @@ using ArchTestResult = NetArchTest.Rules.TestResult;
 
 namespace TireScheduler.Architecture.Tests;
 
-// Enforces the module dependency table in ARCHITECTURE.md section "Structure": dependencies point
+// Enforces the module dependency table: dependencies point
 // downward only. Update the table and this data together.
 public sealed class ModuleDependencyTests
 {
@@ -19,8 +19,8 @@ public sealed class ModuleDependencyTests
         ["Progress"] = ["Orders", "Scheduling"],
     };
 
-    // The modules whose row in the table lists the engine (DEC-28). Queries, which may read every
-    // module, uses it too (DEC-30); it is not a module, so these tests do not cover it.
+   // The modules whose row in the table lists the engine. Queries, which may read every
+   // module, uses it too; it is not a module, so these tests do not cover it.
     private static readonly string[] ModulesUsingTheEngine = ["Orders", "Scheduling"];
 
     private static readonly Assembly ApiAssembly = typeof(Program).Assembly;
@@ -45,6 +45,7 @@ public sealed class ModuleDependencyTests
             .Where(other => other != moduleName && !AllowedDependencies[moduleName].Contains(other))
             .Select(other => $"{ModulesNamespace}.{other}")
             .Append("TireScheduler.Api.Queries")
+            .Append("TireScheduler.Api.Demo")
             .ToArray();
 
         ArchTestResult result = Types.InAssembly(ApiAssembly)
@@ -72,7 +73,7 @@ public sealed class ModuleDependencyTests
         Assert.True(result.IsSuccessful, FailureMessage(result));
     }
 
-    // The folders every module may use (ARCHITECTURE.md section "Structure") must not know any module,
+   // The folders every module may use must not know any module,
     // or a module could reach another one through them.
     [Theory]
     [InlineData("TireScheduler.Api.Errors")]
@@ -82,7 +83,18 @@ public sealed class ModuleDependencyTests
     {
         ArchTestResult result = Types.InAssembly(ApiAssembly)
             .That().ResideInNamespace(sharedNamespace)
-            .ShouldNot().HaveDependencyOnAny(ModulesNamespace, "TireScheduler.Api.Queries")
+            .ShouldNot().HaveDependencyOnAny(ModulesNamespace, "TireScheduler.Api.Queries", "TireScheduler.Api.Demo")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, FailureMessage(result));
+    }
+
+    [Fact]
+    public void Queries_do_not_depend_on_demo()
+    {
+        ArchTestResult result = Types.InAssembly(ApiAssembly)
+            .That().ResideInNamespace("TireScheduler.Api.Queries")
+            .ShouldNot().HaveDependencyOn("TireScheduler.Api.Demo")
             .GetResult();
 
         Assert.True(result.IsSuccessful, FailureMessage(result));

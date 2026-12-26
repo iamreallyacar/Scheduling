@@ -1,7 +1,7 @@
 namespace TireScheduler.Api.Modules.Scheduling;
 
 // A lot on a resource from its planned start to its planned end, in one schedule version
-// (domain-model.md section 2). A lot has at most one placement per version.
+//. A lot has at most one placement per version.
 internal sealed class Placement
 {
     public int Id { get; private set; }

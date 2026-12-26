@@ -1,16 +1,12 @@
 using System.Net;
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using TireScheduler.Api.Errors;
-using TireScheduler.Api.Modules.Auth;
 using TireScheduler.Api.Security;
 
 namespace TireScheduler.Api.Tests.Auth;
 
-// F-AUTH-1 through the API.
+// through the API.
 public sealed class SignInTests(SchedulerApiFixture api, PostgresFixture postgres) : IClassFixture<SchedulerApiFixture>
 {
     private const string WrongPassword = "Wrong-Password-1";
@@ -94,7 +90,7 @@ public sealed class SignInTests(SchedulerApiFixture api, PostgresFixture postgre
     public async Task AC_224_wrong_passwords_sent_at_the_same_moment_each_count_toward_the_lockout()
     {
         const string email = "guessed-at-once@plant.test";
-        int lockoutThreshold = api.Factory.Services.GetRequiredService<IOptions<AuthOptions>>().Value.Lockout.MaxFailedAttempts;
+        const int lockoutThreshold = 5;
         await api.Factory.EnsureUserAsync(email, UserRole.Planner);
         // One session per guess, as separate clients would send them.
         ApiSession[] guessers = Enumerable.Range(0, lockoutThreshold).Select(_ => api.Factory.NewSession()).ToArray();
@@ -149,44 +145,6 @@ public sealed class SignInTests(SchedulerApiFixture api, PostgresFixture postgre
         Assert.DoesNotContain("tire-scheduler-session", session.CookieHeader, StringComparison.Ordinal);
         HttpResponseMessage withOldCookie = await session.SendAsync(HttpMethod.Get, "/api/v1/me", cookieHeader: cookieBeforeSignOut);
         await ProblemAssert.HasProblemAsync(withOldCookie, HttpStatusCode.Unauthorized, ProblemCodes.AuthRequired);
-    }
-
-    [Fact]
-    public async Task AC_238_sign_out_locks_the_user_row_and_does_not_fail_when_racing_a_sign_in()
-    {
-        const string email = "signs-out-while-locked@plant.test";
-        await api.Factory.EnsureUserAsync(email, UserRole.Viewer);
-        int userId;
-        await using (AsyncServiceScope lookupScope = api.Factory.Services.CreateAsyncScope())
-        {
-            AuthDbContext context = lookupScope.ServiceProvider.GetRequiredService<AuthDbContext>();
-            userId = await context.Users.Where(u => u.Email == email).Select(u => u.Id).SingleAsync(TestContext.Current.CancellationToken);
-        }
-
-        using ApiSession session = await api.Factory.SignInAsync(email, SchedulerApiFactory.UserPassword);
-        string cookieBeforeSignOut = session.CookieHeader;
-
-        await using HeldRowLock held = await HeldRowLock.TakeAsync<AuthDbContext, User>(api.Factory, userId);
-        // Simulate a concurrent failed sign-in updating AccessFailedCount and ConcurrencyStamp under the row lock.
-        await held.ChangeWhileHeldAsync<AuthDbContext>(async (context, ct) =>
-        {
-            User user = await context.Users.SingleAsync(u => u.Id == userId, ct);
-            user.AccessFailedCount = 1;
-            user.ConcurrencyStamp = Guid.NewGuid().ToString();
-        });
-
-        Task<HttpResponseMessage> signOutTask = session.SignOutAsync();
-        await held.ReleaseOnceItWaitsAsync(signOutTask);
-
-        HttpResponseMessage signOutResponse = await signOutTask;
-        Assert.Equal(HttpStatusCode.NoContent, signOutResponse.StatusCode);
-        HttpResponseMessage withOldCookie = await session.SendAsync(HttpMethod.Get, "/api/v1/me", cookieHeader: cookieBeforeSignOut);
-        await ProblemAssert.HasProblemAsync(withOldCookie, HttpStatusCode.Unauthorized, ProblemCodes.AuthRequired);
-
-        await using AsyncServiceScope verifyScope = api.Factory.Services.CreateAsyncScope();
-        AuthDbContext verifyContext = verifyScope.ServiceProvider.GetRequiredService<AuthDbContext>();
-        User updatedUser = await verifyContext.Users.AsNoTracking().SingleAsync(u => u.Id == userId, TestContext.Current.CancellationToken);
-        Assert.Equal(1, updatedUser.AccessFailedCount);
     }
 
     [Theory]

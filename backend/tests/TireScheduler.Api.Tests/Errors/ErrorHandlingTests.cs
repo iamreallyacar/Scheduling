@@ -14,7 +14,7 @@ using TireScheduler.Api.Errors;
 
 namespace TireScheduler.Api.Tests.Errors;
 
-// The error handling baseline (F-NFR-2) on its own: a small host with the same error handling
+// The error handling baseline on its own: a small host with the same error handling
 // setup as the API and test-only endpoints, so no database or session is involved.
 public sealed class ErrorHandlingTests : IAsyncLifetime
 {

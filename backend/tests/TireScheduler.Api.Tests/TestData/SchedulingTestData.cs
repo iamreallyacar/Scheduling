@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
-using Microsoft.Extensions.DependencyInjection;
-using TireScheduler.Api.Modules.Scheduling;
 using TireScheduler.Api.Security;
 using static TireScheduler.Api.Tests.TestData.MasterDataTestData;
 
@@ -49,7 +47,7 @@ internal static class SchedulingTestData
 
     public static string AsapCommitPath(string versionId, int orderId) => $"/api/v1/versions/{versionId}/orders/{orderId}/asap-proposal/commit";
 
-    // The commit body of a proposal, sent unchanged: its start and its proposed lots (AC-200).
+   // The commit body of a proposal, sent unchanged: its start and its proposed lots.
     public static object CommitBodyOf(JsonElement proposal) => new
     {
         notBefore = proposal.GetProperty("notBefore").GetDateTimeOffset(),
@@ -80,11 +78,34 @@ internal static class SchedulingTestData
     public static object Placement(int resourceId, DateTimeOffset plannedStart) => new { resourceId, plannedStart };
 
     // Places the lot in the live version and answers the saved placement.
-    public static async Task<JsonElement> PlaceLotAsync(ApiSession planner, int lotId, int resourceId, DateTimeOffset plannedStart)
+    public static Task<JsonElement> PlaceLotAsync(ApiSession planner, int lotId, int resourceId, DateTimeOffset plannedStart) =>
+        PlaceLotInVersionAsync(planner, LiveVersion, lotId, resourceId, plannedStart);
+
+    public static async Task<JsonElement> PlaceLotInVersionAsync(ApiSession planner, string versionId, int lotId, int resourceId, DateTimeOffset plannedStart)
     {
-        HttpResponseMessage response = await planner.PutAsync(PlacementPath(LiveVersion, lotId), Placement(resourceId, plannedStart));
-        Assert.True(response.StatusCode == HttpStatusCode.OK, $"Placing lot {lotId} answered {response.StatusCode}: {await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}");
+        HttpResponseMessage response = await planner.PutAsync(PlacementPath(versionId, lotId), Placement(resourceId, plannedStart));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"Placing lot {lotId} in version {versionId} answered {response.StatusCode}: {await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}");
         return await ApiSession.ReadJsonAsync(response);
+    }
+
+    public static async Task<int> CreateScenarioWithPlacementAsync(ApiSession planner, int lotId, int resourceId, DateTimeOffset plannedStart)
+    {
+        HttpResponseMessage created = await planner.PostAsync("/api/v1/versions", new { name = $"Scenario for lot {lotId}" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        int scenarioId = (await ApiSession.ReadJsonAsync(created)).GetProperty("id").GetInt32();
+        await PlaceLotInVersionAsync(planner, scenarioId.ToString(CultureInfo.InvariantCulture), lotId, resourceId, plannedStart);
+        return scenarioId;
+    }
+
+    public static async Task<JsonElement[]> TimelinePlacementsAsync(ApiSession session, string versionId, string from = "2026-11-15", string to = "2026-11-30")
+    {
+        JsonElement timeline = await session.GetJsonAsync(TimelinePath(versionId, $"from={from}&to={to}"));
+        return
+        [
+            .. timeline.GetProperty("resourceTypes").EnumerateArray()
+                .SelectMany(rt => rt.GetProperty("resources").EnumerateArray())
+                .SelectMany(r => r.GetProperty("placements").EnumerateArray()),
+        ];
     }
 
     // The test plant's orders are of this quantity, so each stage has one lot of it. With the cycle
@@ -119,7 +140,7 @@ internal static class SchedulingTestData
         public required int Press2 { get; init; }
     }
 
-    // Building, then curing with no lag, each on machine types of its own (acceptance-criteria.md section 4).
+   // Building, then curing with no lag, each on machine types of its own.
     public static async Task<TestPlant> CreatePlantAsync(SchedulerApiFactory apiFactory, string prefix)
     {
         using ApiSession admin = await apiFactory.SignInAsRoleAsync(UserRole.Admin);
@@ -136,18 +157,5 @@ internal static class SchedulingTestData
             Press1 = await CreateResourceAsync(admin, $"{prefix} Press 1", curingTypeId),
             Press2 = await CreateResourceAsync(admin, $"{prefix} Press 2", curingTypeId),
         };
-    }
-
-    // Scenarios have no API before F-SCH-12, so the scenario and its placement are written directly.
-    public static async Task<int> AddScenarioPlacementAsync(SchedulerApiFactory apiFactory, int lotId, int resourceId, DateTimeOffset start, DateTimeOffset end)
-    {
-        await using AsyncServiceScope scope = apiFactory.Services.CreateAsyncScope();
-        SchedulingDbContext context = scope.ServiceProvider.GetRequiredService<SchedulingDbContext>();
-        ScheduleVersion scenario = new() { Name = $"Scenario for lot {lotId}", IsLive = false };
-        context.ScheduleVersions.Add(scenario);
-        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
-        context.Placements.Add(new Placement { VersionId = scenario.Id, LotId = lotId, ResourceId = resourceId, PlannedStart = start, PlannedEnd = end });
-        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
-        return scenario.Id;
     }
 }

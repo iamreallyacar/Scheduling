@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using TireScheduler.Api.Modules.Auth;
+using Npgsql;
 using TireScheduler.Api.Security;
 
 namespace TireScheduler.Api.Tests;
@@ -20,7 +20,7 @@ public sealed class SchedulerApiFactory(
     bool demoEnabled = false)
     : WebApplicationFactory<Program>
 {
-    // The plant time zone of acceptance-criteria.md section 1.
+   // The plant time zone.
     public const string DefaultPlantTimeZone = "Europe/Berlin";
     public const string AdminEmail = "admin@plant.test";
     public const string AdminPassword = "First-Admin-1";
@@ -103,18 +103,33 @@ public sealed class SchedulerApiFactory(
         return await SignInAsync(email, UserPassword);
     }
 
-    // There is no user management API in v1 (F-AUTH-3 is P1), so tests create users directly.
+    // There is no user management API in v1, so tests seed additional role users into auth."AspNetUsers".
     internal async Task EnsureUserAsync(string email, UserRole role, bool isActive = true)
     {
-        await using AsyncServiceScope scope = Services.CreateAsyncScope();
-        UserManager<User> userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
-        if (await userManager.FindByEmailAsync(email) is not null)
-        {
-            return;
-        }
-
-        User user = new() { UserName = email, Email = email, Name = $"Test {role}", Role = role, IsActive = isActive };
-        IdentityResult result = await userManager.CreateAsync(user, UserPassword);
-        Assert.True(result.Succeeded, result.ToString());
+        NpgsqlDataSource dataSource = Services.GetRequiredService<NpgsqlDataSource>();
+        string normalized = email.ToUpperInvariant();
+        string passwordHash = new PasswordHasher<object>().HashPassword(new object(), UserPassword);
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await using NpgsqlCommand command = new(
+            """
+            INSERT INTO auth."AspNetUsers"
+                ("Name", "Role", "IsActive", "UserName", "NormalizedUserName", "Email", "NormalizedEmail",
+                 "EmailConfirmed", "PasswordHash", "SecurityStamp", "ConcurrencyStamp",
+                 "PhoneNumberConfirmed", "TwoFactorEnabled", "LockoutEnabled", "AccessFailedCount")
+            SELECT @name, @role, @isActive, @email, @normalized, @email, @normalized,
+                   false, @passwordHash, @securityStamp, @concurrencyStamp,
+                   false, false, true, 0
+            WHERE NOT EXISTS (SELECT 1 FROM auth."AspNetUsers" WHERE "NormalizedUserName" = @normalized);
+            """,
+            connection);
+        command.Parameters.AddWithValue("name", $"Test {role}");
+        command.Parameters.AddWithValue("role", role.ToString());
+        command.Parameters.AddWithValue("isActive", isActive);
+        command.Parameters.AddWithValue("email", email);
+        command.Parameters.AddWithValue("normalized", normalized);
+        command.Parameters.AddWithValue("passwordHash", passwordHash);
+        command.Parameters.AddWithValue("securityStamp", Guid.NewGuid().ToString("N").ToUpperInvariant());
+        command.Parameters.AddWithValue("concurrencyStamp", Guid.NewGuid().ToString());
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
     }
 }

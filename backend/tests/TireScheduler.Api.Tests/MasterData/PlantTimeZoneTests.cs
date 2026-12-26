@@ -3,7 +3,7 @@ using TireScheduler.Api.Security;
 
 namespace TireScheduler.Api.Tests.MasterData;
 
-// AC-41: the plant time zone comes from configuration (A18) and is checked at startup.
+// the plant time zone comes from configuration and is checked at startup.
 public sealed class PlantTimeZoneTests(PostgresFixture postgres)
 {
     [Fact]

@@ -2,7 +2,7 @@ using System.Reflection;
 
 namespace TireScheduler.Architecture.Tests;
 
-// The generator core is pure (DEC-32): it may use the engine and nothing of the API, the
+// The generator core is pure: it may use the engine and nothing of the API, the
 // database or the web stack, and the engine and the API never use it.
 public sealed class PlantGeneratorIndependenceTests
 {

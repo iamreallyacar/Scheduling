@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using TireScheduler.Api.Database;
 using TireScheduler.Api.Errors;
 using TireScheduler.Api.Modules.MasterData;
 using TireScheduler.Api.Modules.Orders;
@@ -14,7 +15,7 @@ internal sealed class OrderProposalSearch(
     IOrderReader orders,
     ILotProgressStates lotProgress,
     IOptions<SchedulingOptions> options,
-    TimeProvider clock)
+    RequestTimeProvider clock)
 {
     public async Task<OrderProposalResponse> ProposeAsync(string versionPath, int orderId, DateTimeOffset? notBefore, CancellationToken cancellationToken)
     {

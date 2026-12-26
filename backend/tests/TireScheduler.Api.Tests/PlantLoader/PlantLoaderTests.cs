@@ -10,7 +10,7 @@ using static TireScheduler.Api.Tests.TestData.SchedulingTestData;
 
 namespace TireScheduler.Api.Tests.PlantLoader;
 
-// The loader against a running API on an empty database of its own (DEC-32).
+// The loader against a running API on an empty database of its own.
 public sealed class PlantLoaderTests(PostgresFixture postgres)
 {
     private static readonly DateOnly StartMonday = new(2026, 11, 16);
@@ -161,7 +161,7 @@ public sealed class PlantLoaderTests(PostgresFixture postgres)
     {
         await using SchedulerApiFactory factory = new(postgres.NewDatabaseConnectionString());
         // Long lots and a breakdown with no known end on every machine, so the orders that come
-        // last no longer fit before the breakdowns (DEC-61).
+       // last no longer fit before the breakdowns.
         PlantParameters blockedByBreakdowns = PlantPresets.Small with
         {
             Quantity = new(400, 500),

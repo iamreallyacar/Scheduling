@@ -8,7 +8,7 @@ internal static class RuleAssert
         Assert.NotNull(check.PlannedEnd);
     }
 
-    // The first violation is the one the API answers with in `rule` and `conflict` (AC-110).
+   // The first violation is the one the API answers with in `rule` and `conflict`.
     public static RuleViolation RejectedFirst(PlacementCheck check, string expectedCode, ConflictKind expectedKind, int expectedConflictId)
     {
         Assert.NotEmpty(check.Violations);

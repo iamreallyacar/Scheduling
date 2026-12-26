@@ -1,6 +1,7 @@
-import { screen } from '@testing-library/react';
-import type { DashboardResponse } from './api/generated';
-import { adminUser, stubApi } from './testing/fakeApi';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { DashboardResponse, ProductResponse } from './api/generated';
+import { ANTIFORGERY_HEADER, ANTIFORGERY_TOKEN, adminUser, stubApi } from './testing/fakeApi';
 import { renderApp } from './testing/renderApp';
 
 const emptyDashboard: DashboardResponse = {
@@ -46,5 +47,66 @@ describe('App', () => {
     renderApp('/no-such-page');
 
     expect(await screen.findByText('This page does not exist.')).toBeInTheDocument();
+  });
+
+  it('AC_7 AC_164 fetches the antiforgery token once across writes and refreshes active page data without refetching /me', async () => {
+    const user = userEvent.setup();
+    const products: ProductResponse[] = [];
+    const requests = stubApi({
+      'GET /api/v1/me': () => ({ status: 200, body: adminUser }),
+      'GET /api/v1/products': () => ({ status: 200, body: [...products] }),
+      'POST /api/v1/products': (req) => {
+        const created: ProductResponse = { id: 1, spec: null, ...(req.body as { code: string; name: string }) };
+        products.push(created);
+        return { status: 201, body: created };
+      },
+      'DELETE /api/v1/products/1': () => {
+        products.splice(0, products.length);
+        return { status: 204 };
+      },
+    });
+
+    renderApp('/products');
+    await user.click(await screen.findByRole('button', { name: 'Add product' }));
+
+    await user.type(screen.getByLabelText('Code'), 'P-100');
+    await user.type(screen.getByLabelText('Name'), 'Passenger 100');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('P-100')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Delete P-100' }));
+    await waitFor(() => {
+      expect(screen.queryByText('P-100')).not.toBeInTheDocument();
+    });
+
+    const tokenFetches = requests.filter((r) => r.method === 'GET' && r.path === '/api/v1/auth/antiforgery-token');
+    expect(tokenFetches).toHaveLength(1);
+    const writes = requests.filter((r) => r.method === 'POST' || r.method === 'DELETE');
+    expect(writes).toHaveLength(2);
+    for (const write of writes) {
+      expect(write.headers.get(ANTIFORGERY_HEADER)).toBe(ANTIFORGERY_TOKEN);
+    }
+    const meFetches = requests.filter((r) => r.method === 'GET' && r.path === '/api/v1/me');
+    expect(meFetches).toHaveLength(1);
+  });
+
+  it('shows an error alert when the API is unreachable', async () => {
+    const baseFetch = stubApi({
+      'GET /api/v1/me': () => ({ status: 200, body: adminUser }),
+    });
+    const originalFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/api/v1/versions/live/dashboard')) {
+        return Promise.reject(new TypeError('Failed to fetch'));
+      }
+      return originalFetch(input, init);
+    });
+
+    renderApp('/');
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(baseFetch.length).toBeGreaterThan(0);
   });
 });

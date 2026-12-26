@@ -2,9 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using Microsoft.Extensions.DependencyInjection;
 using TireScheduler.Api.Demo;
-using TireScheduler.Api.Modules.Orders;
 using TireScheduler.Api.Security;
 
 namespace TireScheduler.Api.Tests.Demo;
@@ -169,10 +167,10 @@ public sealed class DemoHttpIntegrationTests(PostgresFixture postgres)
         JsonElement overflowPage = await overflowPageRes.Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Empty(overflowPage.GetProperty("items").EnumerateArray());
 
-        // 10. PostgreSQL orders table remains completely empty.
-        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
-        OrdersDbContext ordersDb = scope.ServiceProvider.GetRequiredService<OrdersDbContext>();
-        Assert.Empty(ordersDb.Orders.ToList());
+        // 10. Real live database orders remain completely empty.
+        using ApiSession realAdmin = await factory.SignInAsRoleAsync(UserRole.Admin);
+        JsonElement liveOrders = await realAdmin.GetJsonAsync("/api/v1/orders");
+        Assert.Empty(liveOrders.GetProperty("items").EnumerateArray());
     }
 
     [Fact]

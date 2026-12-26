@@ -50,6 +50,66 @@ internal sealed class ScheduleSnapshotLoader(
     public Task<ScheduleSnapshot> ForVersionAsync(int versionId, CancellationToken cancellationToken) =>
         LoadAsync(versionId, scope: null, cancellationToken);
 
+    // Loads version-independent plant data (working time, resources, unavailabilities) once so
+    // callers comparing or publishing versions can build multiple snapshots without redundant queries.
+    public async Task<SharedPlantSnapshotData> LoadSharedPlantDataAsync(CancellationToken cancellationToken)
+    {
+        List<SnapshotUnavailability> unavailabilities = await context.Unavailabilities
+            .Select(unavailability => new SnapshotUnavailability(unavailability.Id, unavailability.ResourceId, unavailability.StartsAt, unavailability.EndsAt))
+            .ToListAsync(cancellationToken);
+        EngineWorkingTime workingTime = await workingTimeLoader.LoadAsync(cancellationToken);
+        IReadOnlyList<ResourceResponse> resources = await masterData.ListResourcesAsync(resourceTypeId: null, isActive: null, cancellationToken);
+        return new SharedPlantSnapshotData(workingTime, resources, unavailabilities);
+    }
+
+    public static ScheduleSnapshot BuildFromPreloaded(
+        SharedPlantSnapshotData plant,
+        IReadOnlyList<OrderDetails> allOrders,
+        IReadOnlyDictionary<int, StartedLotState> startedLots,
+        IReadOnlyList<Placement> placements)
+    {
+        List<SnapshotLot> lots = [];
+        List<StageDependency> dependencies = [];
+        foreach (OrderDetails order in allOrders)
+        {
+            bool isCancelled = order.Order.CancelledAt is not null;
+            Dictionary<int, int> opIdBySequence = order.Operations.ToDictionary(op => op.SequenceNo, op => op.Id);
+            foreach (OperationDetails operation in order.Operations)
+            {
+                foreach (LotDetails lot in operation.Lots)
+                {
+                    lots.Add(new SnapshotLot(
+                        lot.Id,
+                        operation.Id,
+                        operation.SequenceNo,
+                        lot.DurationMinutes,
+                        operation.ResourceType.Id,
+                        ProgressOf(startedLots, lot.Id),
+                        isCancelled));
+                }
+            }
+
+            foreach (OperationDependencyResponse dep in order.Dependencies)
+            {
+                if (opIdBySequence.TryGetValue(dep.PredecessorSequenceNo, out int predOpId)
+                    && opIdBySequence.TryGetValue(dep.SuccessorSequenceNo, out int succOpId))
+                {
+                    dependencies.Add(new StageDependency(predOpId, succOpId, dep.MinLagMinutes));
+                }
+            }
+        }
+
+        return new ScheduleSnapshot(
+            plant.WorkingTime.TimeZoneId,
+            plant.WorkingTime.Calendars,
+            plant.WorkingTime.Holidays,
+            [.. plant.Resources.Select(resource => new SnapshotResource(resource.Id, resource.Name, resource.ResourceType.Id, resource.Calendar.Id, resource.IsActive))],
+            plant.Unavailabilities,
+            lots,
+            dependencies,
+            [.. placements.Select(placement => new SnapshotPlacement(placement.Id, placement.LotId, placement.ResourceId, placement.PlannedStart, placement.PlannedEnd))]);
+    }
+
     // The rows each rule reads, so a scope that leaves one out is visible here and not only as a
     // rule that quietly sees less: R2 the placements on the scoped resources and R3 their
     // unavailabilities; R4 the lots, dependencies and placements of the scoped orders, whose
@@ -114,3 +174,8 @@ internal sealed class ScheduleSnapshotLoader(
         public required IReadOnlyList<OrderSchedulingFacts> Orders { get; init; }
     }
 }
+
+internal sealed record SharedPlantSnapshotData(
+    EngineWorkingTime WorkingTime,
+    IReadOnlyList<ResourceResponse> Resources,
+    IReadOnlyList<SnapshotUnavailability> Unavailabilities);

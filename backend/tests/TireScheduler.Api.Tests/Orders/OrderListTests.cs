@@ -8,7 +8,7 @@ using static TireScheduler.Api.Tests.TestData.OrderTestData;
 
 namespace TireScheduler.Api.Tests.Orders;
 
-// F-ORD-4: paging, search, filters and sorts of the order list. One database per test, so the
+// paging, search, filters and sorts of the order list. One database per test, so the
 // counts are exact.
 public sealed class OrderListTests(PostgresFixture postgres)
 {

@@ -18,7 +18,8 @@ public static class SchedulingModule
         services.AddScoped<IUnavailabilityReader, UnavailabilityReader>();
         services.AddScoped<ScheduleVersions>();
         services.AddScoped<ScheduleVersionRegister>();
-        services.AddScoped<ScenarioDiffPublishService>();
+        services.AddScoped<ScenarioDiffService>();
+        services.AddScoped<ScenarioPublishService>();
         services.AddScoped<EngineWorkingTimeLoader>();
         services.AddScoped<IWorkingPeriodReader, WorkingPeriodReader>();
         services.AddScoped<ScheduleSnapshotLoader>();

@@ -2,7 +2,7 @@ using System.Net;
 
 namespace TireScheduler.Api.Tests;
 
-// The built image serves the SPA from wwwroot on the API's origin (DEC-71). The web root is a
+// The built image serves the SPA from wwwroot on the API's origin. The web root is a
 // throwaway folder with the files a frontend build puts there, so these tests need no build.
 public sealed class SpaFallbackTests(PostgresFixture postgres) : IAsyncLifetime
 {

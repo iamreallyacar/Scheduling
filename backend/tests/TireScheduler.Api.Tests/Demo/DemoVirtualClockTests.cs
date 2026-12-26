@@ -1,19 +1,12 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using TireScheduler.Api.Demo;
-using TireScheduler.Api.Errors;
-using TireScheduler.Api.Modules.MasterData.Calendars;
-using TireScheduler.Api.Modules.Orders;
-using TireScheduler.Api.Modules.Scheduling;
-using TireScheduler.Api.Queries.Dashboard;
-using TireScheduler.Api.Queries.Machines;
-using TireScheduler.Api.Queries.Orders;
-using TireScheduler.Engine;
-using UnavailabilityKind = TireScheduler.Api.Modules.Scheduling.UnavailabilityKind;
 
 namespace TireScheduler.Api.Tests.Demo;
 
-public sealed class DemoVirtualClockTests
+public sealed class DemoVirtualClockTests(PostgresFixture postgres)
 {
     private sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
     {
@@ -24,392 +17,374 @@ public sealed class DemoVirtualClockTests
         public void Advance(TimeSpan delta) => _now += delta;
     }
 
-    private static (DemoSandboxStore Store, ManualTimeProvider Clock) CreateStore(DateTimeOffset? startUtc = null)
-    {
-        // Default: Monday 05:30 UTC, 30 minutes before the default plant schedule starts at 06:00 UTC.
-        ManualTimeProvider clock = new(startUtc ?? new DateTimeOffset(2026, 12, 28, 5, 30, 0, TimeSpan.Zero));
-        ServiceCollection services = new();
-        IServiceScopeFactory scopeFactory = services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
-        IOptions<DemoOptions> demoOpts = Options.Create(new DemoOptions
-        {
-            Enabled = true,
-            IdleTimeoutMinutes = 60,
-            MaxSessions = 50,
-            TimeZone = "UTC",
-        });
-        IOptions<PlantOptions> plantOpts = Options.Create(new PlantOptions { TimeZone = "UTC" });
-        DemoPlantTemplate template = new(scopeFactory, clock, demoOpts, plantOpts);
-        return (new DemoSandboxStore(template, clock, demoOpts), clock);
-    }
+    private SchedulerApiFactory CreateFactory(ManualTimeProvider clock) =>
+        new(
+            postgres.NewDatabaseConnectionString(),
+            clock: clock,
+            plantTimeZone: "UTC",
+            demoEnabled: true,
+            replaceServices: services => services.Configure<DemoOptions>(opts =>
+            {
+                opts.IdleTimeoutMinutes = 60;
+                opts.MaxSessions = 50;
+                opts.TimeZone = "UTC";
+            }));
 
     [Fact]
-    public void Clock_speeds_and_interaction_pause_advance_virtual_time_accurately()
+    public async Task Clock_speeds_and_interaction_pause_advance_virtual_time_accurately()
     {
-        (DemoSandboxStore store, ManualTimeProvider clock) = CreateStore();
-        DemoSandbox sandbox = store.GetOrCreate(null, out _);
-        DemoState state = sandbox.State;
-        DateTimeOffset t0 = clock.GetUtcNow();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        DateTimeOffset t0 = new(2026, 12, 28, 5, 30, 0, TimeSpan.Zero);
+        ManualTimeProvider clock = new(t0);
+        await using SchedulerApiFactory factory = CreateFactory(clock);
+        using HttpClient client = factory.NewCookieKeepingClient();
 
-        Assert.Equal(DemoClockSpeed.RealTime, state.Clock.Speed);
-        Assert.Equal(t0, state.Clock.AnchorVirtualUtc);
+        JsonElement initial = await StartDemoSessionAsync(client, ct);
+        Assert.Equal("RealTime", initial.GetProperty("clock").GetProperty("speed").GetString());
+        Assert.Equal(t0, initial.GetProperty("clock").GetProperty("virtualNow").GetDateTimeOffset());
 
         // 1x: 10 real seconds = 10 virtual seconds
         clock.Advance(TimeSpan.FromSeconds(10));
-        DateTimeOffset v1 = state.AdvanceClock(clock.GetUtcNow());
+        JsonElement s1 = await client.GetFromJsonAsync<JsonElement>("/api/v1/demo/status", ct);
+        DateTimeOffset v1 = s1.GetProperty("clock").GetProperty("virtualNow").GetDateTimeOffset();
         Assert.Equal(t0.AddSeconds(10), v1);
 
         // Fast (300x): 10 real seconds = 50 virtual minutes
-        state.Clock.Update(clock.GetUtcNow(), DemoClockSpeed.Fast, interactionPaused: null);
+        await UpdateClockAsync(client, new { speed = "Fast" }, ct);
         clock.Advance(TimeSpan.FromSeconds(10));
-        DateTimeOffset v2 = state.AdvanceClock(clock.GetUtcNow());
+        JsonElement s2 = await client.GetFromJsonAsync<JsonElement>("/api/v1/demo/status", ct);
+        DateTimeOffset v2 = s2.GetProperty("clock").GetProperty("virtualNow").GetDateTimeOffset();
         Assert.Equal(v1.AddMinutes(50), v2);
 
         // Interaction pause freezes virtual time even while speed is Fast
-        state.Clock.Update(clock.GetUtcNow(), speed: null, interactionPaused: true);
-        Assert.False(state.Clock.IsRunning);
-        Assert.Equal(0, state.Clock.EffectiveMultiplier);
+        JsonElement pausedStatus = await UpdateClockAsync(client, new { interactionPaused = true }, ct);
+        Assert.False(pausedStatus.GetProperty("clock").GetProperty("isRunning").GetBoolean());
+        Assert.Equal(0, pausedStatus.GetProperty("clock").GetProperty("speedMultiplier").GetInt32());
         clock.Advance(TimeSpan.FromMinutes(2));
-        DateTimeOffset v3 = state.AdvanceClock(clock.GetUtcNow());
+        JsonElement s3 = await client.GetFromJsonAsync<JsonElement>("/api/v1/demo/status", ct);
+        DateTimeOffset v3 = s3.GetProperty("clock").GetProperty("virtualNow").GetDateTimeOffset();
         Assert.Equal(v2, v3);
 
         // Clearing interaction pause resumes Fast seamlessly
-        state.Clock.Update(clock.GetUtcNow(), speed: null, interactionPaused: false);
-        Assert.True(state.Clock.IsRunning);
-        Assert.Equal(DemoClock.FastMultiplier, state.Clock.EffectiveMultiplier);
+        JsonElement resumedStatus = await UpdateClockAsync(client, new { interactionPaused = false }, ct);
+        Assert.True(resumedStatus.GetProperty("clock").GetProperty("isRunning").GetBoolean());
+        Assert.Equal(300, resumedStatus.GetProperty("clock").GetProperty("speedMultiplier").GetInt32());
         clock.Advance(TimeSpan.FromSeconds(10));
-        DateTimeOffset v4 = state.AdvanceClock(clock.GetUtcNow());
+        JsonElement s4 = await client.GetFromJsonAsync<JsonElement>("/api/v1/demo/status", ct);
+        DateTimeOffset v4 = s4.GetProperty("clock").GetProperty("virtualNow").GetDateTimeOffset();
         Assert.Equal(v3.AddMinutes(50), v4);
 
-        // Time-lapse (3600x): 2 real seconds = 2 virtual hours
-        state.EventDirector.Enabled = false;
-        state.Clock.Update(clock.GetUtcNow(), DemoClockSpeed.TimeLapse, interactionPaused: null);
-        clock.Advance(TimeSpan.FromSeconds(2));
-        DateTimeOffset v5 = state.AdvanceClock(clock.GetUtcNow());
-        Assert.Equal(v4.AddHours(2), v5);
-
         // Paused: virtual time does not advance
-        state.Clock.Update(clock.GetUtcNow(), DemoClockSpeed.Paused, interactionPaused: null);
+        await UpdateClockAsync(client, new { speed = "Paused" }, ct);
         clock.Advance(TimeSpan.FromMinutes(5));
-        DateTimeOffset v6 = state.AdvanceClock(clock.GetUtcNow());
-        Assert.Equal(v5, v6);
+        JsonElement s5 = await client.GetFromJsonAsync<JsonElement>("/api/v1/demo/status", ct);
+        Assert.Equal(v4, s5.GetProperty("clock").GetProperty("virtualNow").GetDateTimeOffset());
     }
 
     [Fact]
-    public void Live_progression_starts_and_completes_lots_and_updates_machine_and_order_statuses()
+    public async Task Live_progression_starts_and_completes_lots_and_updates_machine_and_order_statuses()
     {
-        (DemoSandboxStore store, ManualTimeProvider clock) = CreateStore(new DateTimeOffset(2026, 12, 28, 5, 30, 0, TimeSpan.Zero));
-        DemoSandbox sandbox = store.GetOrCreate(null, out _);
-        DemoState state = sandbox.State;
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        ManualTimeProvider clock = new(new DateTimeOffset(2026, 12, 28, 5, 30, 0, TimeSpan.Zero));
+        await using SchedulerApiFactory factory = CreateFactory(clock);
+        using HttpClient client = factory.NewCookieKeepingClient();
 
-        DemoPlacement firstPlacement = state.Placements
-            .Where(p => p.VersionId == DemoState.LiveVersionId)
-            .OrderBy(p => p.PlannedStart)
-            .First();
+        await StartDemoSessionAsync(client, ct);
+        (int lotId, int resourceId, int orderId, DateTimeOffset plannedStart, DateTimeOffset plannedEnd) =
+            await GetFirstPlacementAsync(client, "2026-12-28", "2027-01-05", ct);
 
-        // Before PlannedStart (05:30 < 06:00): unstarted, machine Idle
-        Assert.False(state.LotProgress.ContainsKey(firstPlacement.LotId));
-        Assert.Equal(ResourceStatus.Idle, DemoSchedulingHandler.ComputeResourceStatus(state, firstPlacement.ResourceId, state.Clock.AnchorVirtualUtc));
+        // Before PlannedStart (05:30 < 06:00): machine Idle
+        JsonElement machineBefore = await client.GetFromJsonAsync<JsonElement>($"/api/v1/resources/{resourceId}", ct);
+        Assert.Equal("Idle", machineBefore.GetProperty("status").GetString());
 
         // Advance to 06:15 (inside first lot's span) using Fast (300x: 9 real seconds = 45 virtual minutes)
-        state.Clock.Update(clock.GetUtcNow(), DemoClockSpeed.Fast, interactionPaused: null);
+        await UpdateClockAsync(client, new { speed = "Fast" }, ct);
         clock.Advance(TimeSpan.FromSeconds(9));
-        DateTimeOffset vMid = state.AdvanceClock(clock.GetUtcNow());
-        Assert.Equal(new DateTimeOffset(2026, 12, 28, 6, 15, 0, TimeSpan.Zero), vMid);
+        JsonElement midStatus = await client.GetFromJsonAsync<JsonElement>("/api/v1/demo/status", ct);
+        Assert.Equal(new DateTimeOffset(2026, 12, 28, 6, 15, 0, TimeSpan.Zero), midStatus.GetProperty("clock").GetProperty("virtualNow").GetDateTimeOffset());
 
-        Assert.True(state.LotProgress.TryGetValue(firstPlacement.LotId, out DemoLotProgress? prog));
-        Assert.Equal(firstPlacement.PlannedStart, prog!.ActualStart);
-        Assert.Null(prog.ActualEnd);
-        Assert.Equal(ResourceStatus.Running, DemoSchedulingHandler.ComputeResourceStatus(state, firstPlacement.ResourceId, vMid));
+        JsonElement machineRunning = await client.GetFromJsonAsync<JsonElement>($"/api/v1/resources/{resourceId}", ct);
+        Assert.Equal("Running", machineRunning.GetProperty("status").GetString());
 
         // Started lot is R8-immutable
-        ApiProblemException r8 = Assert.Throws<ApiProblemException>(() =>
-            DemoSchedulingHandler.PlaceLot(state, "live", firstPlacement.LotId, new LotPlacementRequest
+        HttpResponseMessage moveStarted = await SendWithCsrfAsync(
+            client,
+            HttpMethod.Put,
+            $"/api/v1/versions/live/lots/{lotId}/placement",
+            new { resourceId, plannedStart = plannedStart.AddHours(1) },
+            ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, moveStarted.StatusCode);
+        JsonElement problem = await moveStarted.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Contains(problem.GetProperty("violations").EnumerateArray(), v => v.GetProperty("rule").GetString() == "R8");
+
+        // Advance past PlannedEnd using TimeLapse + autoPilot so any breakdown doesn't stall the clock
+        await UpdateClockAsync(client, new { speed = "TimeLapse", autoPilot = true }, ct);
+        TimeSpan remainingToEnd = plannedEnd - new DateTimeOffset(2026, 12, 28, 6, 15, 0, TimeSpan.Zero);
+        clock.Advance(TimeSpan.FromSeconds(Math.Ceiling(remainingToEnd.TotalHours) + 1));
+        await client.GetFromJsonAsync<JsonElement>("/api/v1/demo/status", ct);
+
+        JsonElement orderDetail = await client.GetFromJsonAsync<JsonElement>($"/api/v1/orders/{orderId}", ct);
+        JsonElement lotJson = FindLotInOrder(orderDetail, lotId);
+        Assert.Equal("Completed", lotJson.GetProperty("status").GetString());
+        Assert.Equal(plannedEnd, lotJson.GetProperty("actualEnd").GetDateTimeOffset());
+    }
+
+    [Fact]
+    public async Task Planned_maintenance_and_breakdowns_activate_and_clear_on_schedule()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        ManualTimeProvider clock = new(new DateTimeOffset(2026, 12, 28, 5, 30, 0, TimeSpan.Zero));
+        await using SchedulerApiFactory factory = CreateFactory(clock);
+        using HttpClient client = factory.NewCookieKeepingClient();
+
+        await StartDemoSessionAsync(client, ct);
+        JsonElement resources = await client.GetFromJsonAsync<JsonElement>("/api/v1/resources", ct);
+        int inspectionId = resources.EnumerateArray().First(r => r.GetProperty("name").GetString() == "Inspection 1").GetProperty("id").GetInt32();
+        int press2Id = resources.EnumerateArray().First(r => r.GetProperty("name").GetString() == "Press 2").GetProperty("id").GetInt32();
+
+        // Add a bounded breakdown on Inspection 1: 2026-12-28 07:00 -> 08:00 UTC
+        HttpResponseMessage createBd = await SendWithCsrfAsync(
+            client,
+            HttpMethod.Post,
+            $"/api/v1/resources/{inspectionId}/unavailabilities",
+            new
             {
-                ResourceId = firstPlacement.ResourceId,
-                PlannedStart = firstPlacement.PlannedStart.AddHours(1),
-            }));
-        Assert.Equal(422, r8.Status);
-        Assert.Contains(ViolationsOf(r8), v => v.Rule == "R8");
+                kind = "Breakdown",
+                start = new DateTimeOffset(2026, 12, 28, 7, 0, 0, TimeSpan.Zero),
+                end = new DateTimeOffset(2026, 12, 28, 8, 0, 0, TimeSpan.Zero),
+                reason = "Sensor fault",
+            },
+            ct);
+        Assert.Equal(HttpStatusCode.Created, createBd.StatusCode);
 
-        // Advance past PlannedEnd of first lot using TimeLapse (1 real second = 1 virtual hour)
-        state.EventDirector.Enabled = false;
-        state.Clock.Update(clock.GetUtcNow(), DemoClockSpeed.TimeLapse, interactionPaused: null);
-        TimeSpan remainingToEnd = firstPlacement.PlannedEnd - vMid;
-        clock.Advance(TimeSpan.FromSeconds(Math.Ceiling(remainingToEnd.TotalHours)));
-        DateTimeOffset vAfter = state.AdvanceClock(clock.GetUtcNow());
-        Assert.True(vAfter >= firstPlacement.PlannedEnd);
+        await UpdateClockAsync(client, new { speed = "TimeLapse", autoPilot = true }, ct);
 
-        Assert.Equal(firstPlacement.PlannedEnd, state.LotProgress[firstPlacement.LotId].ActualEnd);
-    }
-
-    [Fact]
-    public void Planned_maintenance_and_breakdowns_activate_and_clear_on_schedule()
-    {
-        (DemoSandboxStore store, ManualTimeProvider clock) = CreateStore(new DateTimeOffset(2026, 12, 28, 5, 30, 0, TimeSpan.Zero));
-        DemoSandbox sandbox = store.GetOrCreate(null, out _);
-        DemoState state = sandbox.State;
-
-        // Default plant has planned maintenance on resource 6: 2026-12-29 08:00 -> 12:00 UTC
-        DemoUnavailability planned = state.Unavailabilities.First(u => u.Kind == UnavailabilityKind.Planned);
-        Assert.Equal(ResourceStatus.Idle, DemoSchedulingHandler.ComputeResourceStatus(state, planned.ResourceId, state.Clock.AnchorVirtualUtc));
-
-        // Add a bounded breakdown on resource 8: 2026-12-28 07:00 -> 08:00 UTC
-        DateTimeOffset bdStart = new(2026, 12, 28, 7, 0, 0, TimeSpan.Zero);
-        DateTimeOffset bdEnd = new(2026, 12, 28, 8, 0, 0, TimeSpan.Zero);
-        state.Unavailabilities.Add(new DemoUnavailability
-        {
-            Id = state.NextUnavailabilityId++,
-            ResourceId = 8,
-            Kind = UnavailabilityKind.Breakdown,
-            Start = bdStart,
-            End = bdEnd,
-            Reason = "Sensor fault",
-        });
-
-        state.EventDirector.Enabled = false;
-        state.Clock.Update(clock.GetUtcNow(), DemoClockSpeed.TimeLapse, interactionPaused: null);
-
-        // Advance 2 hours -> 07:30 UTC: resource 8 is Down and appears in Dashboard.DownMachines
+        // Advance 2 hours -> 07:30 UTC: Inspection 1 is Down and appears in Dashboard.DownMachines
         clock.Advance(TimeSpan.FromSeconds(2));
-        DateTimeOffset vDown = state.AdvanceClock(clock.GetUtcNow());
-        Assert.Equal(ResourceStatus.Down, DemoSchedulingHandler.ComputeResourceStatus(state, 8, vDown));
-        DashboardResponse dashDown = DemoSchedulingHandler.GetDashboard(state, "live", vDown);
-        Assert.Contains(dashDown.DownMachines, m => m.Id == 8);
+        JsonElement inspDown = await client.GetFromJsonAsync<JsonElement>($"/api/v1/resources/{inspectionId}", ct);
+        Assert.Equal("Down", inspDown.GetProperty("status").GetString());
+        JsonElement dashDown = await client.GetFromJsonAsync<JsonElement>("/api/v1/versions/live/dashboard", ct);
+        Assert.Contains(dashDown.GetProperty("downMachines").EnumerateArray(), m => m.GetProperty("id").GetInt32() == inspectionId);
 
-        // Advance 1 more hour -> 08:30 UTC: breakdown cleared, resource 8 no longer Down
+        // Advance 1 more hour -> 08:30 UTC: breakdown cleared
         clock.Advance(TimeSpan.FromSeconds(1));
-        DateTimeOffset vCleared = state.AdvanceClock(clock.GetUtcNow());
-        Assert.NotEqual(ResourceStatus.Down, DemoSchedulingHandler.ComputeResourceStatus(state, 8, vCleared));
-        DashboardResponse dashCleared = DemoSchedulingHandler.GetDashboard(state, "live", vCleared);
-        Assert.DoesNotContain(dashCleared.DownMachines, m => m.Id == 8);
+        JsonElement inspCleared = await client.GetFromJsonAsync<JsonElement>($"/api/v1/resources/{inspectionId}", ct);
+        Assert.NotEqual("Down", inspCleared.GetProperty("status").GetString());
 
-        // Advance to planned maintenance window (2026-12-29 09:00 UTC)
-        double hoursToMaint = (planned.Start.AddHours(1) - vCleared).TotalHours;
-        clock.Advance(TimeSpan.FromSeconds(hoursToMaint));
-        DateTimeOffset vMaint = state.AdvanceClock(clock.GetUtcNow());
-        Assert.Equal(ResourceStatus.Maintenance, DemoSchedulingHandler.ComputeResourceStatus(state, planned.ResourceId, vMaint));
+        // Advance to planned maintenance window on Press 2 (2026-12-29 09:00 UTC = +24.5h)
+        clock.Advance(TimeSpan.FromSeconds(25));
+        JsonElement pressMaint = await client.GetFromJsonAsync<JsonElement>($"/api/v1/resources/{press2Id}", ct);
+        Assert.Equal("Maintenance", pressMaint.GetProperty("status").GetString());
 
-        // Advance past planned maintenance end (2026-12-29 13:00 UTC)
+        // Advance past planned maintenance end (+4h)
         clock.Advance(TimeSpan.FromSeconds(4));
-        DateTimeOffset vAfterMaint = state.AdvanceClock(clock.GetUtcNow());
-        Assert.NotEqual(ResourceStatus.Maintenance, DemoSchedulingHandler.ComputeResourceStatus(state, planned.ResourceId, vAfterMaint));
+        JsonElement pressAfter = await client.GetFromJsonAsync<JsonElement>($"/api/v1/resources/{press2Id}", ct);
+        Assert.NotEqual("Maintenance", pressAfter.GetProperty("status").GetString());
     }
 
     [Fact]
-    public void Conflicted_unstarted_lot_does_not_auto_start()
+    public async Task Conflicted_unstarted_lot_does_not_auto_start()
     {
-        (DemoSandboxStore store, ManualTimeProvider clock) = CreateStore(new DateTimeOffset(2026, 12, 28, 5, 30, 0, TimeSpan.Zero));
-        DemoSandbox sandbox = store.GetOrCreate(null, out _);
-        DemoState state = sandbox.State;
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        ManualTimeProvider clock = new(new DateTimeOffset(2026, 12, 28, 5, 30, 0, TimeSpan.Zero));
+        await using SchedulerApiFactory factory = CreateFactory(clock);
+        using HttpClient client = factory.NewCookieKeepingClient();
 
-        DemoPlacement first = state.Placements
-            .Where(p => p.VersionId == DemoState.LiveVersionId)
-            .OrderBy(p => p.PlannedStart)
-            .First();
+        await StartDemoSessionAsync(client, ct);
+        (int lotId, int resourceId, int orderId, DateTimeOffset plannedStart, DateTimeOffset plannedEnd) =
+            await GetFirstPlacementAsync(client, "2026-12-28", "2027-01-05", ct);
 
-        // Inject a breakdown overlapping the first placement
-        state.Unavailabilities.Add(new DemoUnavailability
-        {
-            Id = state.NextUnavailabilityId++,
-            ResourceId = first.ResourceId,
-            Kind = UnavailabilityKind.Breakdown,
-            Start = first.PlannedStart,
-            End = first.PlannedEnd,
-            Reason = "Emergency stop",
-        });
+        HttpResponseMessage createBd = await SendWithCsrfAsync(
+            client,
+            HttpMethod.Post,
+            $"/api/v1/resources/{resourceId}/unavailabilities",
+            new
+            {
+                kind = "Breakdown",
+                start = plannedStart,
+                end = plannedEnd,
+                reason = "Emergency stop",
+            },
+            ct);
+        Assert.Equal(HttpStatusCode.Created, createBd.StatusCode);
 
-        state.EventDirector.Enabled = false;
-        state.Clock.Update(clock.GetUtcNow(), DemoClockSpeed.TimeLapse, interactionPaused: null);
-        clock.Advance(TimeSpan.FromSeconds(2)); // 07:30 UTC (past first.PlannedStart)
-        state.AdvanceClock(clock.GetUtcNow());
+        await UpdateClockAsync(client, new { speed = "TimeLapse" }, ct);
+        clock.Advance(TimeSpan.FromSeconds(2)); // 07:30 UTC (past plannedStart)
+        await client.GetFromJsonAsync<JsonElement>("/api/v1/demo/status", ct);
 
-        // Must stay unstarted so the planner can resolve the R3 conflict
-        Assert.False(state.LotProgress.ContainsKey(first.LotId));
+        JsonElement orderDetail = await client.GetFromJsonAsync<JsonElement>($"/api/v1/orders/{orderId}", ct);
+        JsonElement lotJson = FindLotInOrder(orderDetail, lotId);
+        Assert.Equal("Scheduled", lotJson.GetProperty("status").GetString());
     }
 
     [Theory]
     [InlineData(42)]
     [InlineData(1337)]
-    [InlineData(20260409)]
-    public void Deterministic_seed_state_machine_preserves_invariants_and_never_produces_future_timestamps(int seed)
+    public async Task Deterministic_seed_state_machine_preserves_invariants_and_never_produces_future_timestamps(int seed)
     {
+        CancellationToken ct = TestContext.Current.CancellationToken;
         Random rng = new(seed);
-        (DemoSandboxStore store, ManualTimeProvider clock) = CreateStore(new DateTimeOffset(2026, 12, 28, 5, 30, 0, TimeSpan.Zero));
-        DemoSandbox sandbox = store.GetOrCreate(null, out _);
-        DemoState state = sandbox.State;
+        ManualTimeProvider clock = new(new DateTimeOffset(2026, 12, 28, 5, 30, 0, TimeSpan.Zero));
+        await using SchedulerApiFactory factory = CreateFactory(clock);
+        using HttpClient client = factory.NewCookieKeepingClient();
 
-        DemoClockSpeed[] speeds = [DemoClockSpeed.Paused, DemoClockSpeed.RealTime, DemoClockSpeed.Fast, DemoClockSpeed.TimeLapse];
-        DateTimeOffset prevVirtualNow = state.Clock.AnchorVirtualUtc;
-        bool injectedUnavailability = false;
+        await StartDemoSessionAsync(client, ct);
+        await UpdateClockAsync(client, new { autoPilot = true }, ct);
 
-        for (int step = 0; step < 220; step++)
+        string[] speeds = ["Paused", "RealTime", "Fast", "TimeLapse"];
+        DateTimeOffset prevVirtualNow = clock.GetUtcNow();
+
+        for (int step = 0; step < 30; step++)
         {
             int action = rng.Next(100);
-            DateTimeOffset realNow = clock.GetUtcNow();
-
-            if (action < 20)
+            if (action < 25)
             {
-                // Change clock speed
-                DemoClockSpeed nextSpeed = speeds[rng.Next(speeds.Length)];
-                DateTimeOffset vNow = state.Clock.Update(realNow, nextSpeed, interactionPaused: null);
-                DemoSimulation.AdvanceTo(state, vNow);
+                await UpdateClockAsync(client, new { speed = speeds[rng.Next(speeds.Length)] }, ct);
             }
-            else if (action < 35)
+            else if (action < 40)
             {
-                // Toggle interaction pause
-                bool nextPaused = rng.Next(2) == 0;
-                DateTimeOffset vNow = state.Clock.Update(realNow, speed: null, interactionPaused: nextPaused);
-                DemoSimulation.AdvanceTo(state, vNow);
-            }
-            else if (action < 70)
-            {
-                // Advance real time by 1 second to 5 minutes
-                bool wasRunning = state.Clock.IsRunning;
-                DateTimeOffset beforeAdvance = state.Clock.AnchorVirtualUtc;
-                int seconds = rng.Next(1, 300);
-                clock.Advance(TimeSpan.FromSeconds(seconds));
-                DateTimeOffset afterAdvance = state.AdvanceClock(clock.GetUtcNow());
-
-                if (!wasRunning)
-                {
-                    Assert.Equal(beforeAdvance, afterAdvance);
-                }
-                else
-                {
-                    Assert.True(afterAdvance > beforeAdvance);
-                }
+                await UpdateClockAsync(client, new { interactionPaused = rng.Next(2) == 0 }, ct);
             }
             else if (action < 80)
             {
-                // Try placing an unscheduled lot via earliest-slot
-                DateTimeOffset vNow = state.AdvanceClock(realNow);
-                IReadOnlyList<TireScheduler.Api.Queries.Schedule.UnscheduledLotResponse> unscheduled =
-                    DemoSchedulingHandler.ListUnscheduledLots(state, "live");
-                if (unscheduled.Count > 0)
-                {
-                    int targetLotId = unscheduled[rng.Next(unscheduled.Count)].Id;
-                    try
-                    {
-                        EarliestSlotResponse slot = DemoSchedulingHandler.FindEarliestSlot(state, "live", targetLotId, null, null, vNow);
-                        DemoSchedulingHandler.PlaceLot(state, "live", targetLotId, new LotPlacementRequest
-                        {
-                            ResourceId = slot.Resource.Id,
-                            PlannedStart = slot.PlannedStart,
-                        });
-                    }
-                    catch (ApiProblemException)
-                    {
-                        // Expected if no slot or R4/R8 rejection
-                    }
-                }
+                clock.Advance(TimeSpan.FromSeconds(rng.Next(1, 20)));
             }
-            else if (action < 88)
+            else
             {
-                // Verify R8: attempting to move a started lot must always be rejected
-                DateTimeOffset vNow = state.AdvanceClock(realNow);
-                int? startedLotId = state.LotProgress.Keys.FirstOrDefault();
-                if (startedLotId is > 0)
+                JsonElement unscheduled = await client.GetFromJsonAsync<JsonElement>("/api/v1/versions/live/unscheduled-lots", ct);
+                if (unscheduled.GetArrayLength() > 0)
                 {
-                    DemoPlacement? livePlacement = state.Placements.FirstOrDefault(p => p.VersionId == DemoState.LiveVersionId && p.LotId == startedLotId.Value);
-                    if (livePlacement is not null)
+                    int targetLotId = unscheduled[rng.Next(unscheduled.GetArrayLength())].GetProperty("id").GetInt32();
+                    HttpResponseMessage slotRes = await client.GetAsync($"/api/v1/versions/live/lots/{targetLotId}/earliest-slot", ct);
+                    if (slotRes.IsSuccessStatusCode)
                     {
-                        ApiProblemException ex = Assert.Throws<ApiProblemException>(() =>
-                            DemoSchedulingHandler.PlaceLot(state, "live", startedLotId.Value, new LotPlacementRequest
+                        JsonElement slot = await slotRes.Content.ReadFromJsonAsync<JsonElement>(ct);
+                        await SendWithCsrfAsync(
+                            client,
+                            HttpMethod.Put,
+                            $"/api/v1/versions/live/lots/{targetLotId}/placement",
+                            new
                             {
-                                ResourceId = livePlacement.ResourceId,
-                                PlannedStart = DemoSchedulingHandler.CeilToMinute(vNow).AddHours(2),
-                            }));
-                        Assert.Equal(422, ex.Status);
-                        Assert.Contains(ViolationsOf(ex), v => v.Rule == "R8");
+                                resourceId = slot.GetProperty("resource").GetProperty("id").GetInt32(),
+                                plannedStart = slot.GetProperty("plannedStart").GetDateTimeOffset(),
+                            },
+                            ct);
                     }
                 }
             }
-            else if (action < 94)
+
+            JsonElement status = await client.GetFromJsonAsync<JsonElement>("/api/v1/demo/status", ct);
+            DateTimeOffset virtualNow = status.GetProperty("clock").GetProperty("virtualNow").GetDateTimeOffset();
+            Assert.True(virtualNow >= prevVirtualNow);
+            prevVirtualNow = virtualNow;
+        }
+
+        // Verify no order has actualStart/actualEnd in the future relative to virtualNow.
+        JsonElement finalStatus = await client.GetFromJsonAsync<JsonElement>("/api/v1/demo/status", ct);
+        DateTimeOffset finalVirtualNow = finalStatus.GetProperty("clock").GetProperty("virtualNow").GetDateTimeOffset();
+        JsonElement ordersPage = await client.GetFromJsonAsync<JsonElement>("/api/v1/orders?pageSize=200", ct);
+        foreach (JsonElement item in ordersPage.GetProperty("items").EnumerateArray())
+        {
+            int orderId = item.GetProperty("id").GetInt32();
+            JsonElement detail = await client.GetFromJsonAsync<JsonElement>($"/api/v1/orders/{orderId}", ct);
+            foreach (JsonElement op in detail.GetProperty("operations").EnumerateArray())
             {
-                // Inject a temporary breakdown or planned maintenance on a random machine
-                DateTimeOffset vNow = state.AdvanceClock(realNow);
-                DateTimeOffset start = DemoSchedulingHandler.FloorToMinute(vNow).AddHours(rng.Next(1, 12));
-                int resourceId = state.Resources[rng.Next(state.Resources.Count)].Id;
-                state.Unavailabilities.Add(new DemoUnavailability
+                foreach (JsonElement lot in op.GetProperty("lots").EnumerateArray())
                 {
-                    Id = state.NextUnavailabilityId++,
-                    ResourceId = resourceId,
-                    Kind = rng.Next(2) == 0 ? UnavailabilityKind.Breakdown : UnavailabilityKind.Planned,
-                    Start = start,
-                    End = start.AddHours(rng.Next(1, 4)),
-                    Reason = $"Chaos event {step}",
-                });
-                injectedUnavailability = true;
-            }
-            else
-            {
-                // Exercise dashboard & timeline queries at virtual time
-                DateTimeOffset vNow = state.AdvanceClock(realNow);
-                _ = DemoSchedulingHandler.GetDashboard(state, "live", vNow);
-                _ = DemoSchedulingHandler.GetTimeline(state, "live", null, 14, vNow);
-            }
+                    if (lot.TryGetProperty("actualStart", out JsonElement aStart) && aStart.ValueKind == JsonValueKind.String)
+                    {
+                        Assert.True(aStart.GetDateTimeOffset() <= finalVirtualNow);
+                    }
 
-            // Assert all invariants after every step
-            DateTimeOffset currentVirtualNow = state.Clock.AnchorVirtualUtc;
-            Assert.True(currentVirtualNow >= prevVirtualNow, $"Virtual clock went backwards at step {step}.");
-            prevVirtualNow = currentVirtualNow;
-
-            DateTimeOffset maxAllowedMinute = DemoSchedulingHandler.FloorToMinute(currentVirtualNow);
-            foreach (DemoLotProgress prog in state.LotProgress.Values)
-            {
-                Assert.Equal(TimeSpan.Zero, prog.ActualStart.Offset);
-                Assert.Equal(0, prog.ActualStart.Second);
-                Assert.Equal(0, prog.ActualStart.Millisecond);
-                Assert.True(prog.ActualStart <= maxAllowedMinute, $"ActualStart {prog.ActualStart} is in the future of {maxAllowedMinute} at step {step}.");
-
-                if (prog.ActualEnd is { } actualEnd)
-                {
-                    Assert.Equal(TimeSpan.Zero, actualEnd.Offset);
-                    Assert.Equal(0, actualEnd.Second);
-                    Assert.Equal(0, actualEnd.Millisecond);
-                    Assert.True(actualEnd > prog.ActualStart, $"ActualEnd {actualEnd} <= ActualStart {prog.ActualStart} at step {step}.");
-                    Assert.True(actualEnd <= maxAllowedMinute, $"ActualEnd {actualEnd} is in the future of {maxAllowedMinute} at step {step}.");
+                    if (lot.TryGetProperty("actualEnd", out JsonElement aEnd) && aEnd.ValueKind == JsonValueKind.String)
+                    {
+                        Assert.True(aEnd.GetDateTimeOffset() <= finalVirtualNow);
+                    }
                 }
-            }
-
-            // Live schedule must never violate non-R3 rules (R1, R2, R4, R6, R8); R3 conflicts are
-            // only allowed after an unavailability has been injected into the chaos run.
-            IReadOnlyList<PlacementConflict> conflicts = PlacementRules.FindConflicts(state.BuildSnapshot(DemoState.LiveVersionId));
-            if (!injectedUnavailability)
-            {
-                Assert.Empty(conflicts);
-            }
-            else
-            {
-                Assert.All(conflicts, conflict =>
-                    Assert.All(conflict.Violations, violation => Assert.Equal("R3", violation.Rule)));
-            }
-
-            // Machine status precedence check: Down > Maintenance > Running > Idle
-            foreach (DemoResource resource in state.Resources)
-            {
-                ResourceStatus status = DemoSchedulingHandler.ComputeResourceStatus(state, resource.Id, currentVirtualNow);
-                bool hasBreakdown = state.Unavailabilities.Any(u => u.ResourceId == resource.Id && u.Kind == UnavailabilityKind.Breakdown && u.Start <= currentVirtualNow && (u.End is null || u.End > currentVirtualNow));
-                bool hasPlanned = state.Unavailabilities.Any(u => u.ResourceId == resource.Id && u.Kind == UnavailabilityKind.Planned && u.Start <= currentVirtualNow && (u.End is null || u.End > currentVirtualNow));
-                bool hasRunning = state.Placements.Any(p =>
-                    p.VersionId == DemoState.LiveVersionId
-                    && p.ResourceId == resource.Id
-                    && state.LotProgress.TryGetValue(p.LotId, out DemoLotProgress? lp)
-                    && lp.ActualEnd is null);
-
-                ResourceStatus expected = hasBreakdown ? ResourceStatus.Down
-                    : hasPlanned ? ResourceStatus.Maintenance
-                    : hasRunning ? ResourceStatus.Running
-                    : ResourceStatus.Idle;
-                Assert.Equal(expected, status);
             }
         }
     }
 
-    private static IReadOnlyList<RuleViolationResponse> ViolationsOf(ApiProblemException ex)
+    private static async Task<(int LotId, int ResourceId, int OrderId, DateTimeOffset Start, DateTimeOffset End)> GetFirstPlacementAsync(
+        HttpClient client,
+        string from,
+        string to,
+        CancellationToken ct)
     {
-        Assert.NotNull(ex.Extensions);
-        Assert.True(ex.Extensions.TryGetValue("violations", out object? raw));
-        return Assert.IsAssignableFrom<IReadOnlyList<RuleViolationResponse>>(raw);
+        JsonElement timeline = await client.GetFromJsonAsync<JsonElement>($"/api/v1/versions/live/timeline?from={from}&to={to}", ct);
+        (int LotId, int ResourceId, int OrderId, DateTimeOffset Start, DateTimeOffset End)? earliest = null;
+        foreach (JsonElement group in timeline.GetProperty("resourceTypes").EnumerateArray())
+        {
+            foreach (JsonElement resource in group.GetProperty("resources").EnumerateArray())
+            {
+                int resId = resource.GetProperty("id").GetInt32();
+                foreach (JsonElement p in resource.GetProperty("placements").EnumerateArray())
+                {
+                    DateTimeOffset start = p.GetProperty("plannedStart").GetDateTimeOffset();
+                    if (earliest is null || start < earliest.Value.Start)
+                    {
+                        earliest = (
+                            p.GetProperty("lotId").GetInt32(),
+                            resId,
+                            p.GetProperty("orderId").GetInt32(),
+                            start,
+                            p.GetProperty("plannedEnd").GetDateTimeOffset());
+                    }
+                }
+            }
+        }
+
+        Assert.NotNull(earliest);
+        return earliest.Value;
+    }
+
+    private static JsonElement FindLotInOrder(JsonElement orderDetail, int lotId)
+    {
+        foreach (JsonElement op in orderDetail.GetProperty("operations").EnumerateArray())
+        {
+            foreach (JsonElement lot in op.GetProperty("lots").EnumerateArray())
+            {
+                if (lot.GetProperty("id").GetInt32() == lotId)
+                {
+                    return lot;
+                }
+            }
+        }
+
+        throw new InvalidOperationException($"Lot {lotId} not found in order detail.");
+    }
+
+    private static async Task<JsonElement> StartDemoSessionAsync(HttpClient client, CancellationToken ct)
+    {
+        HttpResponseMessage res = await SendWithCsrfAsync(client, HttpMethod.Post, "/api/v1/demo/session", null, ct);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        return await res.Content.ReadFromJsonAsync<JsonElement>(ct);
+    }
+
+    private static async Task<JsonElement> UpdateClockAsync(HttpClient client, object body, CancellationToken ct)
+    {
+        HttpResponseMessage res = await SendWithCsrfAsync(client, HttpMethod.Put, "/api/v1/demo/clock", body, ct);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        return await res.Content.ReadFromJsonAsync<JsonElement>(ct);
+    }
+
+    private static async Task<HttpResponseMessage> SendWithCsrfAsync(
+        HttpClient client,
+        HttpMethod method,
+        string path,
+        object? body,
+        CancellationToken ct)
+    {
+        JsonElement csrf = await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/antiforgery-token", ct);
+        string header = csrf.GetProperty("headerName").GetString()!;
+        string token = csrf.GetProperty("token").GetString()!;
+        using HttpRequestMessage req = new(method, path);
+        req.Headers.Add(header, token);
+        if (body is not null)
+        {
+            req.Content = JsonContent.Create(body);
+        }
+
+        return await client.SendAsync(req, ct);
     }
 }

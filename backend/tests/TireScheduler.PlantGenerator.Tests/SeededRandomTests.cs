@@ -3,7 +3,7 @@ namespace TireScheduler.PlantGenerator.Tests;
 public sealed class SeededRandomTests
 {
     // The published SplitMix64 outputs for seed 0. If these change, every named seed names a
-    // different plant (AC-151).
+   // different plant.
     [Fact]
     public void AC_151_the_sequence_for_a_seed_is_the_published_splitmix64_sequence()
     {

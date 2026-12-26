@@ -1,15 +1,14 @@
 import { useMutation, useQueryClient, type Query } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { queryKeys } from '../api/queryKeys';
+import type { DemoClockResponse, DemoClockSpeed, DemoFactoryEventResponse } from '../api/generated';
 import {
   autoRescheduleDemoConflicts,
   fixDemoConflictsManually,
   getDemoStatus,
   updateDemoClock,
-  type DemoClockSpeed,
-  type DemoFactoryEventResponse,
-} from './demoApi';
-import { DemoClockContext, type DemoClockContextValue } from './demoClockContext';
+} from '../api/generated/endpoints.gen';
+import { queryKeys } from '../api/queryKeys';
+import { DemoClockContext, DemoClockTickContext, type DemoClockContextValue } from './demoClockContext';
 import { useDemoStatus } from './useDemoStatus';
 
 const FAST_INTERPOLATION_MS = 100;
@@ -43,7 +42,6 @@ export function DemoClockProvider({ children }: { children: ReactNode }) {
 
   const [localInteractionPaused, setLocalInteractionPaused] = useState(false);
   const [focusedLotId, setFocusedLotId] = useState<number | null>(null);
-  const [tick, setTick] = useState<{ key: string; virtualNowMs: number } | null>(null);
 
   const interactionCountRef = useRef(0);
   const pauseSeqRef = useRef(0);
@@ -97,31 +95,7 @@ export function DemoClockProvider({ children }: { children: ReactNode }) {
   const clockKey =
     clock === null
       ? null
-      : `${clock.virtualNow}|${clock.speed}|${String(clock.speedMultiplier)}|${String(clock.interactionPaused)}|${String(clock.eventPaused ?? false)}|${String(localInteractionPaused)}`;
-
-  // Smooth client-side interpolation anchored to each authoritative server clock snapshot.
-  useEffect(() => {
-    if (clock === null || clockKey === null) {
-      return;
-    }
-
-    const effectiveMultiplier = clock.isRunning && !localInteractionPaused ? clock.speedMultiplier : 0;
-    if (effectiveMultiplier <= 0) {
-      return;
-    }
-
-    const anchorVirtualMs = Date.parse(clock.virtualNow);
-    const anchorClientMs = Date.now();
-    const tickMs = effectiveMultiplier >= 60 ? FAST_INTERPOLATION_MS : REALTIME_INTERPOLATION_MS;
-    const timer = setInterval(() => {
-      const elapsedMs = Math.max(0, Date.now() - anchorClientMs);
-      setTick({ key: clockKey, virtualNowMs: anchorVirtualMs + elapsedMs * effectiveMultiplier });
-    }, tickMs);
-
-    return () => {
-      clearInterval(timer);
-    };
-  }, [clock, clockKey, localInteractionPaused]);
+      : `${clock.virtualNow}|${clock.speed}|${String(clock.speedMultiplier)}|${String(clock.interactionPaused)}|${String(clock.eventPaused)}|${String(localInteractionPaused)}`;
 
   // Periodic server sync while running (or while a rush-order preview / auto-pilot highlight is pending).
   useEffect(() => {
@@ -234,14 +208,10 @@ export function DemoClockProvider({ children }: { children: ReactNode }) {
     setFocusedLotId(null);
   }, []);
 
-  const virtualNowMs =
-    clock === null ? null : tick !== null && tick.key === clockKey ? tick.virtualNowMs : Date.parse(clock.virtualNow);
-
   const value = useMemo<DemoClockContextValue>(
     () => ({
       isDemoActive,
       clock,
-      virtualNowMs,
       interactionPaused: (clock?.interactionPaused ?? false) || localInteractionPaused,
       eventPaused: clock?.eventPaused ?? false,
       autoPilot,
@@ -286,9 +256,54 @@ export function DemoClockProvider({ children }: { children: ReactNode }) {
       setSpeed,
       speedMutation.error,
       speedMutation.isPending,
-      virtualNowMs,
     ],
   );
 
-  return <DemoClockContext value={value}>{children}</DemoClockContext>;
+  return (
+    <DemoClockContext value={value}>
+      <DemoClockTickProvider clock={clock} clockKey={clockKey} localInteractionPaused={localInteractionPaused}>
+        {children}
+      </DemoClockTickProvider>
+    </DemoClockContext>
+  );
+}
+
+interface DemoClockTickProviderProps {
+  clock: DemoClockResponse | null;
+  clockKey: string | null;
+  localInteractionPaused: boolean;
+  children: ReactNode;
+}
+
+/** Isolates high-frequency virtual clock interpolation from low-frequency DemoClockContext consumers. */
+function DemoClockTickProvider({ clock, clockKey, localInteractionPaused, children }: DemoClockTickProviderProps) {
+  const [tick, setTick] = useState<{ key: string; virtualNowMs: number } | null>(null);
+
+  useEffect(() => {
+    if (clock === null || clockKey === null) {
+      return;
+    }
+
+    const effectiveMultiplier = clock.isRunning && !localInteractionPaused ? clock.speedMultiplier : 0;
+    if (effectiveMultiplier <= 0) {
+      return;
+    }
+
+    const anchorVirtualMs = Date.parse(clock.virtualNow);
+    const anchorClientMs = Date.now();
+    const tickMs = effectiveMultiplier >= 60 ? FAST_INTERPOLATION_MS : REALTIME_INTERPOLATION_MS;
+    const timer = setInterval(() => {
+      const elapsedMs = Math.max(0, Date.now() - anchorClientMs);
+      setTick({ key: clockKey, virtualNowMs: anchorVirtualMs + elapsedMs * effectiveMultiplier });
+    }, tickMs);
+
+    return () => {
+      clearInterval(timer);
+    };
+  }, [clock, clockKey, localInteractionPaused]);
+
+  const virtualNowMs =
+    clock === null ? null : tick !== null && tick.key === clockKey ? tick.virtualNowMs : Date.parse(clock.virtualNow);
+
+  return <DemoClockTickContext value={virtualNowMs}>{children}</DemoClockTickContext>;
 }

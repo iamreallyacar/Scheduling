@@ -44,9 +44,12 @@ internal sealed class MasterDataReader(MasterDataDbContext context, MachineRegis
     public async Task<IReadOnlyList<int>> FindProductIdsContainingAsync(string text, CancellationToken cancellationToken)
     {
         string pattern = ContainsPattern.For(text);
-        return await context.Products
-            .Where(product => EF.Functions.ILike(product.Code, pattern, ContainsPattern.EscapeCharacter)
+        IQueryable<Modules.MasterData.Products.Product> query = context.Database.IsNpgsql()
+            ? context.Products.Where(product => EF.Functions.ILike(product.Code, pattern, ContainsPattern.EscapeCharacter)
                 || EF.Functions.ILike(product.Name, pattern, ContainsPattern.EscapeCharacter))
+            : context.Products.Where(product => EF.Functions.Like(product.Code, pattern, ContainsPattern.EscapeCharacter)
+                || EF.Functions.Like(product.Name, pattern, ContainsPattern.EscapeCharacter));
+        return await query
             .Select(product => product.Id)
             .ToListAsync(cancellationToken);
     }

@@ -1,6 +1,6 @@
 namespace TireScheduler.Api.Modules.MasterData.Calendars;
 
-// A plant-local date on which no calendar has working time (domain-model.md section 2).
+// A plant-local date on which no calendar has working time.
 internal sealed class Holiday
 {
     public const int NameMaxLength = 100;

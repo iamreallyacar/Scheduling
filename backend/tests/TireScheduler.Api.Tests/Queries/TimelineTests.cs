@@ -10,7 +10,7 @@ using static TireScheduler.Api.Tests.TestData.SchedulingTestData;
 
 namespace TireScheduler.Api.Tests.Queries;
 
-// F-SCH-2: the timeline read of a plant-local date range (DEC-45), on the plant default calendar
+// the timeline read of a plant-local date range, on the plant default calendar
 // in Europe/Berlin.
 public sealed class TimelineTests : IAsyncDisposable
 {

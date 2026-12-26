@@ -21,21 +21,32 @@ public static class DatabaseServiceCollectionExtensions
         services.AddSingleton(serviceProvider =>
             NpgsqlDataSource.Create(serviceProvider.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString));
         // One connection per request, shared by every module context, so one transaction can
-        // span modules. The scope disposes it at the end of the request.
-        services.AddScoped(serviceProvider => serviceProvider.GetRequiredService<NpgsqlDataSource>().CreateConnection());
+        // span modules. Demo requests bind an in-memory SQLite connection on SchedulerDatabaseSession.
+        services.AddScoped<SchedulerDatabaseSession>();
+        services.AddScoped(serviceProvider => serviceProvider.GetRequiredService<SchedulerDatabaseSession>().GetNpgsqlConnection());
         services.AddScoped<RequestTransaction>();
 
         return services;
     }
 
-    // Each module keeps its tables and its migration history in its own schema
-    //.
+    // Each module keeps its tables and its migration history in its own schema.
     public static IServiceCollection AddModuleDbContext<TContext>(this IServiceCollection services, string schema)
         where TContext : DbContext
     {
-        services.AddDbContext<TContext>((serviceProvider, options) => options.UseNpgsql(
-            serviceProvider.GetRequiredService<NpgsqlConnection>(),
-            npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", schema)));
+        services.AddDbContext<TContext>((serviceProvider, options) =>
+        {
+            SchedulerDatabaseSession session = serviceProvider.GetRequiredService<SchedulerDatabaseSession>();
+            if (session.SqliteConnection is { } sqliteConnection)
+            {
+                options.UseSqlite(sqliteConnection);
+            }
+            else
+            {
+                options.UseNpgsql(
+                    session.GetNpgsqlConnection(),
+                    npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", schema));
+            }
+        });
         services.AddScoped<IStartupStep, MigrateDatabaseStep<TContext>>();
         return services;
     }

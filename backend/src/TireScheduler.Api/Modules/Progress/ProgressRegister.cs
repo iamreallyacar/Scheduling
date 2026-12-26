@@ -14,7 +14,7 @@ internal sealed class ProgressRegister(
     IOrderLocks orderLocks,
     IPlacementReader placements,
     RequestTransaction requestTransaction,
-    TimeProvider clock)
+    RequestTimeProvider clock)
 {
     public async Task<LotProgressResponse> RecordAsync(int lotId, LotProgressRequest request, CancellationToken cancellationToken)
     {
@@ -25,7 +25,7 @@ internal sealed class ProgressRegister(
 
         await using OpenTransaction transaction = await requestTransaction.BeginAsync(context, cancellationToken);
         OrderSchedulingFacts order = await LockOrderOfLotAsync(orderId, lotId, cancellationToken);
-        // The lot runs on its live placement's machine (domain-model.md section 2).
+       // The lot runs on its live placement's machine.
         IReadOnlyDictionary<int, PlacementValues> livePlacements = await placements.PlacementsOfLotsAsync(ScheduleVersionAlias.Live, [lotId], cancellationToken);
         if (!ProgressRules.CanRecordProgress(livePlacements.ContainsKey(lotId), order.IsCancelled))
         {

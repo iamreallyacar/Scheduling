@@ -26,7 +26,7 @@ internal sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> 
             unavailability.ToTable("Unavailabilities", table =>
             {
                 table.HasCheckConstraint("CK_Unavailabilities_EndAfterStart", "\"EndsAt\" IS NULL OR \"EndsAt\" > \"StartsAt\"");
-                // Only a breakdown can have no known end (domain-model.md section 2).
+               // Only a breakdown can have no known end.
                 table.HasCheckConstraint("CK_Unavailabilities_OpenEndOnlyForBreakdown", "\"EndsAt\" IS NOT NULL OR \"Kind\" = 'Breakdown'");
             });
         });
@@ -49,5 +49,6 @@ internal sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> 
             placement.ToTable("Placements", table =>
                 table.HasCheckConstraint("CK_Placements_EndAfterStart", "\"PlannedEnd\" > \"PlannedStart\""));
         });
+        this.ApplySqliteConventionsIfNeeded(modelBuilder);
     }
 }

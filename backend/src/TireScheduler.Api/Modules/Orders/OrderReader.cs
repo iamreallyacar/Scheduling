@@ -107,20 +107,27 @@ internal sealed class OrderReader(OrdersDbContext context, IMasterDataReader mas
     private async Task<IQueryable<Order>> MatchingAsync(OrderListCriteria criteria, CancellationToken cancellationToken)
     {
         IQueryable<Order> orders = context.Orders.AsNoTracking();
+        bool isNpgsql = context.Database.IsNpgsql();
         if (!string.IsNullOrWhiteSpace(criteria.SearchText))
         {
             string searchText = criteria.SearchText.Trim();
             string pattern = ContainsPattern.For(searchText);
             IReadOnlyList<int> productIds = await masterData.FindProductIdsContainingAsync(searchText, cancellationToken);
-            orders = orders.Where(order => EF.Functions.ILike(order.OrderNo, pattern, ContainsPattern.EscapeCharacter)
-                || EF.Functions.ILike(order.CustomerName, pattern, ContainsPattern.EscapeCharacter)
-                || productIds.Contains(order.ProductId));
+            orders = isNpgsql
+                ? orders.Where(order => EF.Functions.ILike(order.OrderNo, pattern, ContainsPattern.EscapeCharacter)
+                    || EF.Functions.ILike(order.CustomerName, pattern, ContainsPattern.EscapeCharacter)
+                    || productIds.Contains(order.ProductId))
+                : orders.Where(order => EF.Functions.Like(order.OrderNo, pattern, ContainsPattern.EscapeCharacter)
+                    || EF.Functions.Like(order.CustomerName, pattern, ContainsPattern.EscapeCharacter)
+                    || productIds.Contains(order.ProductId));
         }
 
         if (!string.IsNullOrWhiteSpace(criteria.CustomerText))
         {
             string pattern = ContainsPattern.For(criteria.CustomerText.Trim());
-            orders = orders.Where(order => EF.Functions.ILike(order.CustomerName, pattern, ContainsPattern.EscapeCharacter));
+            orders = isNpgsql
+                ? orders.Where(order => EF.Functions.ILike(order.CustomerName, pattern, ContainsPattern.EscapeCharacter))
+                : orders.Where(order => EF.Functions.Like(order.CustomerName, pattern, ContainsPattern.EscapeCharacter));
         }
 
         if (criteria.DueFrom is DateOnly dueFrom)

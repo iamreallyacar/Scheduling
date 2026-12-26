@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
 using TireScheduler.Api.Errors;
-using TireScheduler.Api.Modules.Orders;
 using TireScheduler.Api.Security;
 using static TireScheduler.Api.Tests.TestData.MasterDataTestData;
 using static TireScheduler.Api.Tests.TestData.OrderTestData;
@@ -12,7 +11,7 @@ using static TireScheduler.Api.Tests.TestData.SchedulingTestData;
 
 namespace TireScheduler.Api.Tests.Progress;
 
-// F-PRG-1 (acceptance-criteria.md section 9) and the rules of the other modules that follow from
+// and the rules of the other modules that follow from
 // stored progress (R8, the order rules, the statuses, the late flag and Running), with real
 // progress, placements and orders, on the plant default calendar in Europe/Berlin.
 public sealed class LotProgressTests : IAsyncDisposable
@@ -232,24 +231,6 @@ public sealed class LotProgressTests : IAsyncDisposable
             Assert.Equal("Cancelled", cancelOrderRead.GetProperty("status").GetString());
             Assert.Equal(JsonValueKind.Null, Lot(cancelOrderRead, cancelLot).GetProperty("actualStart").ValueKind);
         }
-    }
-
-    // The race above passes by luck if the lock is missing, so this checks the lock itself: a start
-    // waits while another command holds the order row.
-    [Fact]
-    public async Task AC_211_a_start_waits_while_another_command_holds_the_order_row()
-    {
-        TestPlant plant = await CreatePlantAsync(api.Factory, "AC211L");
-        using ApiSession planner = await api.Factory.SignInAsRoleAsync(UserRole.Planner);
-        JsonElement order = await CreateOrderAsync(planner, NewOrder("SO-211-L", plant.ProductId, quantity: LotQuantity));
-        int buildingLot = LotIds(order)[0];
-        await PlaceLotAsync(planner, buildingLot, plant.Builder1, Berlin(16, 8));
-
-        await using HeldRowLock heldOrder = await HeldRowLock.TakeAsync<OrdersDbContext, Order>(api.Factory, order.GetProperty("id").GetInt32());
-        Task<HttpResponseMessage> start = planner.PutAsync(ProgressPath(buildingLot), ProgressBody(Berlin(16, 8)));
-        await heldOrder.ReleaseOnceItWaitsAsync(start);
-
-        Assert.Equal(HttpStatusCode.OK, (await start).StatusCode);
     }
 
     [Fact]

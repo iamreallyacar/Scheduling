@@ -11,7 +11,7 @@ using static TireScheduler.Api.Tests.TestData.SchedulingTestData;
 
 namespace TireScheduler.Api.Tests.Queries;
 
-// The actions the lot and order answers allow (DEC-70), on the plant default calendar in
+// The actions the lot and order answers allow, on the plant default calendar in
 // Europe/Berlin. Where an action is not allowed the server must also reject it (R7).
 public sealed class ActionTests : IAsyncDisposable
 {

@@ -1,90 +1,78 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
-import { DemoFactoryFeed } from './DemoFactoryFeed';
-import { DemoClockContext, type DemoClockContextValue } from './demoClockContext';
+import { describe, expect, it } from 'vitest';
+import type { DemoClockResponse, DemoEventsResponse, DemoFactoryEventResponse, DemoStatusResponse } from '../api/generated';
+import { plannerUser, stubApi } from '../testing/fakeApi';
+import { renderApp } from '../testing/renderApp';
 
-function renderFeed(children: ReactNode) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter>{children}</MemoryRouter>
-    </QueryClientProvider>,
-  );
-}
+const baseClock: DemoClockResponse = {
+  virtualNow: '2026-12-28T08:00:00Z',
+  speed: 'Fast',
+  speedMultiplier: 300,
+  interactionPaused: false,
+  eventPaused: false,
+  isRunning: true,
+  serverTime: '2026-12-28T08:00:00Z',
+};
 
-function makeContext(overrides: Partial<DemoClockContextValue> = {}): DemoClockContextValue {
+function makeStatus(overrides: Partial<DemoEventsResponse> = {}, clockOverrides: Partial<DemoClockResponse> = {}): DemoStatusResponse {
   return {
-    isDemoActive: true,
-    clock: {
-      virtualNow: '2026-12-28T08:00:00Z',
-      speed: 'Fast',
-      speedMultiplier: 300,
-      interactionPaused: false,
-      eventPaused: false,
-      isRunning: true,
-      serverTime: '2026-12-28T08:00:00Z',
+    enabled: true,
+    active: true,
+    idleTimeoutMinutes: 20,
+    maxSessions: 50,
+    expiresAt: '2026-12-28T08:20:00Z',
+    clock: { ...baseClock, ...clockOverrides },
+    demoEvents: {
+      autoPilot: false,
+      events: [],
+      pendingRushOrder: null,
+      pendingConflict: null,
+      ...overrides,
     },
-    virtualNowMs: Date.parse('2026-12-28T08:00:00Z'),
-    interactionPaused: false,
-    eventPaused: false,
-    autoPilot: false,
-    events: [],
-    pendingRushOrder: null,
-    pendingConflict: null,
-    focusedLotId: null,
-    requestFocusLot: vi.fn(),
-    clearFocusLot: vi.fn(),
-    setSpeed: vi.fn(),
-    setAutoPilot: vi.fn(),
-    autoReschedule: vi.fn(),
-    fixManually: vi.fn(),
-    isUpdatingSpeed: false,
-    isResolvingConflict: false,
-    clockError: null,
-    acquireInteractionPause: vi.fn(),
-    releaseInteractionPause: vi.fn(),
-    ...overrides,
   };
 }
 
-describe('DemoFactoryFeed', () => {
-  it('renders events with links and toggles collapse', async () => {
+function stubDemoSchedule(status: DemoStatusResponse, extraRoutes: Parameters<typeof stubApi>[0] = {}) {
+  return stubApi({
+    'GET /api/v1/demo/status': () => ({ status: 200, body: status }),
+    'GET /api/v1/me': () => ({ status: 200, body: { ...plannerUser, name: 'Demo Planner', email: 'demo@local' } }),
+    'GET /api/v1/versions': () => ({
+      status: 200,
+      body: [{ id: 1, name: 'Live', isLive: true, actions: { canRename: false, canDelete: false, canPublish: false } }],
+    }),
+    'GET /api/v1/versions/live/timeline': () => ({
+      status: 200,
+      body: { start: '2026-12-28T00:00:00Z', end: '2027-01-11T00:00:00Z', resourceTypes: [] },
+    }),
+    'GET /api/v1/versions/live/unscheduled-lots': () => ({ status: 200, body: [] }),
+    'GET /api/v1/versions/live/conflicts': () => ({ status: 200, body: [] }),
+    ...extraRoutes,
+  });
+}
+
+describe('DemoFactoryFeed (black-box)', () => {
+  it('renders live factory events with order links and toggles collapse', async () => {
     const user = userEvent.setup();
-    const requestFocusLot = vi.fn();
-    const ctx = makeContext({
-      requestFocusLot,
-      events: [
-        {
-          id: 1,
-          type: 'RushOrderInjected',
-          timestamp: '2026-12-28T08:00:00Z',
-          title: 'Urgent rush order RUSH-001',
-          message: 'Apex Motors requested 120× TIRE-A due 2026-12-29.',
-          orderId: 9,
-          orderNo: 'RUSH-001',
-          resourceId: null,
-          resourceName: null,
-          lotId: 44,
-          conflictCount: 0,
-        },
-      ],
-    });
+    const rushEvent: DemoFactoryEventResponse = {
+      id: 1,
+      type: 'RushOrderInjected',
+      timestamp: '2026-12-28T08:00:00Z',
+      title: 'Urgent rush order RUSH-001',
+      message: 'Apex Motors requested 120× TIRE-A due 2026-12-29.',
+      orderId: 9,
+      orderNo: 'RUSH-001',
+      resourceId: null,
+      resourceName: null,
+      lotId: 44,
+      conflictCount: 0,
+    };
+    stubDemoSchedule(makeStatus({ events: [rushEvent] }));
 
-    renderFeed(
-      <DemoClockContext value={ctx}>
-        <DemoFactoryFeed />
-      </DemoClockContext>,
-    );
+    renderApp('/schedule');
 
-    expect(screen.getByText('Urgent rush order RUSH-001')).toBeInTheDocument();
+    expect(await screen.findByText('Urgent rush order RUSH-001')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View RUSH-001' })).toHaveAttribute('href', '/orders/9');
-
-    await user.click(screen.getByRole('button', { name: 'Focus lot' }));
-    expect(requestFocusLot).toHaveBeenCalledWith(44);
 
     const toggle = screen.getByRole('button', { name: /Live Factory Feed/i });
     await user.click(toggle);
@@ -92,39 +80,71 @@ describe('DemoFactoryFeed', () => {
     expect(screen.queryByText('Urgent rush order RUSH-001')).not.toBeInTheDocument();
   });
 
-  it('shows Interactive conflict prompt with Fix it myself and Auto-reschedule buttons', async () => {
+  it('triggers auto-reschedule and fix-manually endpoints from the interactive conflict prompt', async () => {
     const user = userEvent.setup();
-    const autoReschedule = vi.fn();
-    const fixManually = vi.fn();
-    const requestFocusLot = vi.fn();
-    const ctx = makeContext({
-      autoReschedule,
-      fixManually,
-      requestFocusLot,
-      pendingConflict: {
-        unavailabilityId: 12,
-        resourceId: 3,
-        resourceName: 'Curing Press 1',
-        reason: 'Hydraulic seal leak',
-        lotIds: [71, 72],
-        autoPilotResolving: false,
+    let currentStatus = makeStatus(
+      {
+        pendingConflict: {
+          unavailabilityId: 10,
+          resourceId: 5,
+          resourceName: 'Curing Press 1',
+          reason: 'Hydraulic pressure drop',
+          lotIds: [11, 12],
+          autoPilotResolving: false,
+        },
+      },
+      { eventPaused: true, isRunning: false, speedMultiplier: 0 },
+    );
+    const requests = stubDemoSchedule(currentStatus, {
+      'GET /api/v1/demo/status': () => ({ status: 200, body: currentStatus }),
+      'POST /api/v1/demo/conflicts/auto-reschedule': () => {
+        currentStatus = makeStatus({ pendingConflict: null });
+        return { status: 200, body: currentStatus };
+      },
+      'POST /api/v1/demo/conflicts/fix-manually': () => {
+        currentStatus = makeStatus({ pendingConflict: null });
+        return { status: 200, body: currentStatus };
       },
     });
 
-    renderFeed(
-      <DemoClockContext value={ctx}>
-        <DemoFactoryFeed />
-      </DemoClockContext>,
-    );
+    renderApp('/schedule');
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Curing Press 1 down');
-    expect(screen.getByRole('alert')).toHaveTextContent('2 unstarted lots conflicted');
-
+    expect(await screen.findByText(/Curing Press 1 down/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Auto-reschedule' }));
-    expect(autoReschedule).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(requests.some((r) => r.method === 'POST' && r.path === '/api/v1/demo/conflicts/auto-reschedule')).toBe(true);
+    });
+  });
 
+  it('triggers fix-manually endpoint when planner chooses Fix it myself', async () => {
+    const user = userEvent.setup();
+    let currentStatus = makeStatus(
+      {
+        pendingConflict: {
+          unavailabilityId: 11,
+          resourceId: 5,
+          resourceName: 'Curing Press 2',
+          reason: 'Heater fault',
+          lotIds: [21],
+          autoPilotResolving: false,
+        },
+      },
+      { eventPaused: true, isRunning: false, speedMultiplier: 0 },
+    );
+    const requests = stubDemoSchedule(currentStatus, {
+      'GET /api/v1/demo/status': () => ({ status: 200, body: currentStatus }),
+      'POST /api/v1/demo/conflicts/fix-manually': () => {
+        currentStatus = makeStatus({ pendingConflict: null });
+        return { status: 200, body: currentStatus };
+      },
+    });
+
+    renderApp('/schedule');
+
+    expect(await screen.findByText(/Curing Press 2 down/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Fix it myself' }));
-    expect(fixManually).toHaveBeenCalledTimes(1);
-    expect(requestFocusLot).toHaveBeenCalledWith(71);
+    await waitFor(() => {
+      expect(requests.some((r) => r.method === 'POST' && r.path === '/api/v1/demo/conflicts/fix-manually')).toBe(true);
+    });
   });
 });

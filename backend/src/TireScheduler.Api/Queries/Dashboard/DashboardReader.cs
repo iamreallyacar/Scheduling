@@ -1,3 +1,4 @@
+using TireScheduler.Api.Database;
 using TireScheduler.Api.Modules.MasterData;
 using TireScheduler.Api.Modules.Orders;
 using TireScheduler.Api.Modules.Scheduling;
@@ -17,7 +18,7 @@ internal sealed class DashboardReader(
     OrderViewReader orderViews,
     MachineViewReader machineViews,
     IMasterDataReader masterData,
-    TimeProvider clock)
+    RequestTimeProvider clock)
 {
     // The week ahead after today.
     public const int DueSoonDays = 7;

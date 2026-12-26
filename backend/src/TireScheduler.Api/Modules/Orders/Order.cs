@@ -1,6 +1,6 @@
 namespace TireScheduler.Api.Modules.Orders;
 
-// A customer request for a quantity of a product by a due date (domain-model.md section 2).
+// A customer request for a quantity of a product by a due date.
 // Status is derived in Queries, never stored.
 internal sealed class Order
 {

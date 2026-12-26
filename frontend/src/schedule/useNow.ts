@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useDemoClock } from '../demo/demoClockContext';
+import { useDemoVirtualNowMs } from '../demo/demoClockContext';
 
 const NOW_REFRESH_MS = 60_000;
 
@@ -8,7 +8,7 @@ const NOW_REFRESH_MS = 60_000;
  * inside an active demo sandbox, and falls back to real wall-clock time refreshed every minute.
  */
 export function useNow(): number {
-  const { virtualNowMs } = useDemoClock();
+  const virtualNowMs = useDemoVirtualNowMs();
   const [realNowMs, setRealNowMs] = useState(() => Date.now());
   useEffect(() => {
     if (virtualNowMs !== null) {

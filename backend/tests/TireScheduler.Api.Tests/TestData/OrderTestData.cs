@@ -19,7 +19,7 @@ internal static class OrderTestData
         string customerName = "Tire Shop North") =>
         new { orderNo, customerName, productId, quantity, dueDate, priority };
 
-    // A write answers without the order (DEC-29), so the order is read back after it.
+   // A write answers without the order, so the order is read back after it.
     public static async Task<JsonElement> CreateOrderAsync(ApiSession planner, object order)
     {
         HttpResponseMessage response = await planner.PostAsync(OrdersPath, order);

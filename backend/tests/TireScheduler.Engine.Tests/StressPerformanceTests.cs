@@ -3,7 +3,7 @@ using TireScheduler.PlantGenerator;
 
 namespace TireScheduler.Engine.Tests;
 
-// F-NFR-5 (AC-242): engine operations on the stress preset (25 machines x 2 weeks, overloaded).
+// engine operations on the stress preset (25 machines x 2 weeks, overloaded).
 public sealed class StressPerformanceTests(ITestOutputHelper output)
 {
     private const string Berlin = GeneratedPlants.Berlin;

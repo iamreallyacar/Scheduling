@@ -42,6 +42,14 @@ public static class RowLock
         ISqlGenerationHelper sql = context.GetService<ISqlGenerationHelper>();
         string keyColumn = sql.DelimitIdentifier(keyColumnName);
         // SqlQueryRaw<int> reads a scalar result from a column named "Value".
+        if (context.Database.IsSqlite())
+        {
+            // Demo sandboxes serialize requests per sandbox via SemaphoreSlim, so an existence
+            // check preserves the exact bool contract without PostgreSQL FOR UPDATE syntax.
+            return $"SELECT {keyColumn} AS {sql.DelimitIdentifier("Value")} FROM {sql.DelimitIdentifier(table.Name)} "
+                + $"WHERE {keyColumn} = {{0}}";
+        }
+
         return $"SELECT {keyColumn} AS {sql.DelimitIdentifier("Value")} FROM {sql.DelimitIdentifier(table.Name, table.Schema)} "
             + $"WHERE {keyColumn} = {{0}} FOR UPDATE";
     }

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { notSignedIn, plannerUser, stubApi } from '../testing/fakeApi';
 import { renderApp } from '../testing/renderApp';
-import type { DemoClockResponse, DemoClockSpeed, UpdateDemoClockRequest } from './demoApi';
+import type { DemoClockResponse, DemoClockSpeed, UpdateDemoClockRequest } from '../api/generated';
 
 function makeClock(overrides: Partial<DemoClockResponse> = {}): DemoClockResponse {
   const speed: DemoClockSpeed = overrides.speed ?? 'RealTime';

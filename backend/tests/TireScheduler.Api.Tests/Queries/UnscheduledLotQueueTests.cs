@@ -9,7 +9,7 @@ using static TireScheduler.Api.Tests.TestData.SchedulingTestData;
 
 namespace TireScheduler.Api.Tests.Queries;
 
-// F-SCH-7: the lots that wait for placement, with a lot placed through the placement endpoint.
+// the lots that wait for placement, with a lot placed through the placement endpoint.
 public sealed class UnscheduledLotQueueTests(PostgresFixture postgres)
 {
     [Fact]

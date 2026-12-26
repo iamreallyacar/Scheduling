@@ -15,7 +15,7 @@ internal sealed class OrderRegister(
     ILotPlacements lotPlacements,
     ILotProgress lotProgress,
     RequestTransaction requestTransaction,
-    TimeProvider clock)
+    RequestTimeProvider clock)
 {
     private static readonly Dictionary<string, string> FieldByUniqueIndex = new() { [OrdersDbContext.OrderNoIndex] = "orderNo" };
 

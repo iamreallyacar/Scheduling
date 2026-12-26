@@ -15,6 +15,6 @@ internal sealed class Lot
 
     public int Quantity { get; set; }
 
-    // Computed when the lot is created (domain-model.md section 4).
+   // Computed when the lot is created.
     public int DurationMinutes { get; set; }
 }

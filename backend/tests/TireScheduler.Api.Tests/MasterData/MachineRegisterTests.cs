@@ -6,7 +6,7 @@ using static TireScheduler.Api.Tests.TestData.MasterDataTestData;
 
 namespace TireScheduler.Api.Tests.MasterData;
 
-// F-MD-1 through the API, with the error cases of F-NFR-1 and F-NFR-2 that apply to it.
+// through the API, with the error cases of and that apply to it.
 public sealed class MachineRegisterTests(SchedulerApiFixture api) : IClassFixture<SchedulerApiFixture>
 {
     [Fact]

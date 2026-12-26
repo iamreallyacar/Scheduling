@@ -1,6 +1,6 @@
 namespace TireScheduler.Engine.Tests;
 
-// domain-model.md section 4: durationMinutes = setupMinutes + ceil(quantity / unitsPerCycle) x cycleMinutes.
+// durationMinutes = setupMinutes + ceil(quantity / unitsPerCycle) x cycleMinutes.
 public sealed class LotDurationTests
 {
     [Fact]

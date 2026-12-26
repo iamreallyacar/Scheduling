@@ -2,7 +2,7 @@ using static TireScheduler.Engine.Tests.TestPlant;
 
 namespace TireScheduler.Engine.Tests;
 
-// One context checks many requests, as the earliest-slot search does per candidate (DEC-47).
+// One context checks many requests, as the earliest-slot search does per candidate.
 public sealed class PlacementContextTests
 {
     private const int LotA = 101;

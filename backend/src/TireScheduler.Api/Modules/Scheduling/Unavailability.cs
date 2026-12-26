@@ -1,6 +1,6 @@
 namespace TireScheduler.Api.Modules.Scheduling;
 
-// A period when a resource cannot run lots (domain-model.md section 2). Shared by all schedule
+// A period when a resource cannot run lots. Shared by all schedule
 // versions (A9). A breakdown with no known end has no end.
 internal sealed class Unavailability
 {

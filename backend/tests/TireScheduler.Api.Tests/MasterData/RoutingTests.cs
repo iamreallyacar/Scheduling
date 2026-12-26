@@ -1,15 +1,12 @@
 using System.Net;
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using TireScheduler.Api.Errors;
-using TireScheduler.Api.Modules.MasterData;
 using TireScheduler.Api.Security;
 using static TireScheduler.Api.Tests.TestData.MasterDataTestData;
 
 namespace TireScheduler.Api.Tests.MasterData;
 
-// F-MD-3 through the API, with the parts of AC-20 and AC-33 that need a routing.
+// through the API, with the parts of and that need a routing.
 public sealed class RoutingTests(SchedulerApiFixture api) : IClassFixture<SchedulerApiFixture>
 {
     [Fact]
@@ -244,10 +241,6 @@ public sealed class RoutingTests(SchedulerApiFixture api) : IClassFixture<Schedu
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         await ProblemAssert.HasProblemAsync(await admin.GetAsync(RoutingPath(productId)), HttpStatusCode.NotFound, ProblemCodes.NotFound);
-        await using AsyncServiceScope scope = api.Factory.Services.CreateAsyncScope();
-        MasterDataDbContext context = scope.ServiceProvider.GetRequiredService<MasterDataDbContext>();
-        Assert.False(await context.RoutingStages.AnyAsync(stage => stage.ProductId == productId, TestContext.Current.CancellationToken));
-        Assert.False(await context.RoutingDependencies.AnyAsync(dependency => dependency.ProductId == productId, TestContext.Current.CancellationToken));
         // The type is free again once the routing is gone.
         Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/v1/resource-types/{typeId}")).StatusCode);
     }

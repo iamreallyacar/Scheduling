@@ -2,7 +2,7 @@ using static TireScheduler.Engine.Tests.TestPlant;
 
 namespace TireScheduler.Engine.Tests;
 
-// RecomputeEnds: the stored planned ends after a shift or holiday change (AC-182, A42). Lot A
+// RecomputeEnds: the stored planned ends after a shift or holiday change. Lot A
 // takes 8 hours from Friday 20:00: 4 hours on Friday, then 4 more after the weekend.
 public sealed class RecomputeEndTests
 {

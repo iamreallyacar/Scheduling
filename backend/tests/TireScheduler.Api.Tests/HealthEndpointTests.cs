@@ -1,12 +1,11 @@
 using System.Net;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using TireScheduler.Api.Health;
 
 namespace TireScheduler.Api.Tests;
 
-public sealed class HealthEndpointTests(SchedulerApiFixture api) : IClassFixture<SchedulerApiFixture>
+public sealed class HealthEndpointTests(SchedulerApiFixture api, PostgresFixture postgres) : IClassFixture<SchedulerApiFixture>
 {
     [Theory]
     [InlineData(HealthEndpoints.LivePath)]
@@ -22,15 +21,27 @@ public sealed class HealthEndpointTests(SchedulerApiFixture api) : IClassFixture
     }
 
     [Fact]
-    public async Task Ready_check_is_unhealthy_when_the_database_is_unreachable()
+    public async Task Ready_check_returns_service_unavailable_when_the_database_is_unreachable()
     {
-        // Port 1 on localhost has no PostgreSQL, so the connection is refused at once.
-        await using NpgsqlDataSource unreachable = NpgsqlDataSource.Create("Host=127.0.0.1;Port=1;Username=none;Password=none;Timeout=2");
-        PostgresHealthCheck check = new(unreachable);
+        string connectionString = postgres.NewDatabaseConnectionString();
+        await using SchedulerApiFactory factory = new(connectionString);
+        using HttpClient client = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(new Uri(HealthEndpoints.ReadyPath, UriKind.Relative), TestContext.Current.CancellationToken)).StatusCode);
 
-        HealthCheckResult result = await check.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
+        // Drop the backing database so the live readiness probe cannot connect.
+        NpgsqlConnectionStringBuilder target = new(connectionString);
+        string dbName = target.Database!;
+        NpgsqlConnectionStringBuilder adminBuilder = new(connectionString) { Database = "postgres", Pooling = false };
+        await using (NpgsqlConnection adminConn = new(adminBuilder.ConnectionString))
+        {
+            await adminConn.OpenAsync(TestContext.Current.CancellationToken);
+            await using NpgsqlCommand drop = new($"DROP DATABASE \"{dbName}\" WITH (FORCE)", adminConn);
+            await drop.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
 
-        Assert.Equal(HealthStatus.Unhealthy, result.Status);
+        HttpResponseMessage readyAfterDrop = await client.GetAsync(new Uri(HealthEndpoints.ReadyPath, UriKind.Relative), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, readyAfterDrop.StatusCode);
     }
 
     [Fact]

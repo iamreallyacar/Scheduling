@@ -4,7 +4,7 @@ import { Navigate, Outlet, useLocation } from 'react-router';
 import { problemOf } from '../api/problem';
 import { queryKeys } from '../api/queryKeys';
 import { forgetAntiforgeryToken } from '../api/request';
-import { startDemoSession } from '../demo/demoApi';
+import { startDemoSession } from '../api/generated/endpoints.gen';
 import { useDemoStatus } from '../demo/useDemoStatus';
 import { ProblemSummary } from '../forms/ProblemSummary';
 import { SignedInUserContext } from './signedInUser';

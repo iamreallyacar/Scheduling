@@ -2,7 +2,7 @@ using static TireScheduler.Engine.Tests.TestPlant;
 
 namespace TireScheduler.Engine.Tests;
 
-// The working periods the timeline shades around (AC-186, DEC-45): the same periods as R6 reads,
+// The working periods the timeline shades around: the same periods as R6 reads,
 // merged where they touch or overlap and cut at the range.
 public sealed class WorkingPeriodTests
 {

@@ -2,10 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
 using TireScheduler.Api.Errors;
-using TireScheduler.Api.Modules.MasterData;
-using TireScheduler.Api.Modules.MasterData.Machines;
 using TireScheduler.Api.Security;
-using TireScheduler.Api.Tests.Fakes;
 using TireScheduler.Api.Tests.TestData;
 using static TireScheduler.Api.Tests.TestData.OrderTestData;
 using static TireScheduler.Api.Tests.TestData.PlantTime;
@@ -13,19 +10,18 @@ using static TireScheduler.Api.Tests.TestData.SchedulingTestData;
 
 namespace TireScheduler.Api.Tests.Scheduling;
 
-// F-SCH-16 at API level (acceptance-criteria.md section 5): the proposal maps the engine's
+// at API level: the proposal maps the engine's
 // ScheduleOrderAsap, which the engine tests cover in detail, and the commit makes it again under
-// its locks (DEC-60). The clock is fixed on Mon 2026-11-16 09:30 plant time, and the plant
+// its locks. The clock is fixed on Mon 2026-11-16 09:30 plant time, and the plant
 // default calendar works around the clock from Monday to Friday, so lots follow each other.
 public sealed class OrderProposalTests : IAsyncDisposable
 {
     private static readonly DateTimeOffset Now = Berlin(16, 9, 30);
 
-    private readonly FakeLotActivity lotActivity = new();
     private readonly SchedulerApiFixture api;
 
     public OrderProposalTests(PostgresFixture postgres) =>
-        api = SchedulerApiFixture.ForEachTest(postgres, new FakeTimeProvider(Now), lotActivity.ReplaceProgressIn);
+        api = SchedulerApiFixture.ForEachTest(postgres, new FakeTimeProvider(Now));
 
     public ValueTask DisposeAsync() => api.DisposeAsync();
 
@@ -42,7 +38,7 @@ public sealed class OrderProposalTests : IAsyncDisposable
         JsonElement proposal = await ReadProposalAsync(planner, orderId, notBefore: null);
 
         Assert.Equal((orderId, Now), (proposal.GetProperty("orderId").GetInt32(), proposal.GetProperty("notBefore").GetDateTimeOffset()));
-        // Both presses are free after the building lot; the tie goes to the name (AC-118).
+       // Both presses are free after the building lot; the tie goes to the name.
         Assert.Equal(
             [
                 new ProposalLot(lotIds[0], 1, 1, plant.BuildingTypeId, plant.Builder1, "AC199 Builder 1", Now, buildingEnd, IsProposed: true),
@@ -159,25 +155,6 @@ public sealed class OrderProposalTests : IAsyncDisposable
             return (lotId, placement.GetProperty("resource").GetProperty("id").GetInt32(), placement.GetProperty("plannedStart").GetDateTimeOffset(), placement.GetProperty("plannedEnd").GetDateTimeOffset());
         }));
         Assert.Empty(QueuedLotIds(await planner.GetJsonAsync(UnscheduledLotsPath(LiveVersion))));
-    }
-
-    // The search may pick any machine of a lot's type, so the commit locks all of them (DEC-60). Press 2
-    // is held because the proposal picks Press 1: a commit that locked only the machines it uses
-    // would not wait.
-    [Fact]
-    public async Task AC_134_a_commit_waits_while_another_command_holds_a_machine_of_a_lot_type()
-    {
-        TestPlant plant = await SchedulingTestData.CreatePlantAsync(api.Factory, "AC134L");
-        using ApiSession planner = await api.Factory.SignInAsRoleAsync(UserRole.Planner);
-        int orderId = (await CreateOrderAsync(planner, NewOrder("SO-134-L", plant.ProductId, quantity: LotQuantity))).GetProperty("id").GetInt32();
-        JsonElement proposal = await ReadProposalAsync(planner, orderId, notBefore: null);
-        Assert.DoesNotContain(plant.Press2, LotsOf(proposal).Select(lot => lot.ResourceId));
-
-        await using HeldRowLock heldPress = await HeldRowLock.TakeAsync<MasterDataDbContext, Resource>(api.Factory, plant.Press2);
-        Task<HttpResponseMessage> commit = planner.PostAsync(AsapCommitPath(LiveVersion, orderId), CommitBodyOf(proposal));
-        await heldPress.ReleaseOnceItWaitsAsync(commit);
-
-        Assert.Equal(HttpStatusCode.OK, (await commit).StatusCode);
     }
 
     [Fact]

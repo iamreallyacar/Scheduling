@@ -1,7 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.DependencyInjection;
 using TireScheduler.Api.Errors;
 using TireScheduler.Api.Security;
 using static TireScheduler.Api.Tests.TestData.MasterDataTestData;
@@ -9,7 +7,7 @@ using static TireScheduler.Api.Tests.TestData.SchedulingTestData;
 
 namespace TireScheduler.Api.Tests.MasterData;
 
-// F-MD-5 through the API: the plant calendar, its shifts and the holiday list.
+// through the API: the plant calendar, its shifts and the holiday list.
 public sealed class PlantCalendarTests(SchedulerApiFixture api) : IClassFixture<SchedulerApiFixture>
 {
     [Fact]
@@ -161,16 +159,12 @@ public sealed class PlantCalendarTests(SchedulerApiFixture api) : IClassFixture<
     {
         using ApiSession admin = await api.Factory.SignInAsRoleAsync(UserRole.Admin);
 
-        HttpResponseMessage response = await admin.PostAsync(CalendarsPath, new { name = "Second calendar" });
+        HttpResponseMessage createResponse = await admin.PostAsync(CalendarsPath, new { name = "Second calendar" });
+        int calendarId = await PlantCalendarIdAsync(admin);
+        HttpResponseMessage deleteResponse = await admin.DeleteAsync($"{CalendarsPath}/{calendarId}");
 
-        Assert.False(response.IsSuccessStatusCode, $"Creating a calendar answered {response.StatusCode}.");
-        string[] calendarWrites = api.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
-            .OfType<RouteEndpoint>()
-            .Where(endpoint => endpoint.RoutePattern.RawText?.StartsWith(CalendarsPath, StringComparison.Ordinal) == true)
-            .SelectMany(endpoint => (endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? []).Select(method => $"{method} {endpoint.RoutePattern.RawText}"))
-            .Where(endpoint => !endpoint.StartsWith("GET ", StringComparison.Ordinal))
-            .ToArray();
-        Assert.Equal(["PUT /api/v1/calendars/{id:int}/shifts"], calendarWrites);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, createResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, deleteResponse.StatusCode);
         Assert.Single((await admin.GetJsonAsync(CalendarsPath)).EnumerateArray());
     }
 

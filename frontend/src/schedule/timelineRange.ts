@@ -17,7 +17,7 @@ export function addDays(date: string, days: number): string {
   return new Date(dateToUtcMs(date) + days * DAY_MS).toISOString().slice(0, 10);
 }
 
-export function mondayOf(date: string): string {
+function mondayOf(date: string): string {
   // getUTCDay counts from Sunday.
   const daysSinceMonday = (new Date(dateToUtcMs(date)).getUTCDay() + 6) % 7;
   return addDays(date, -daysSinceMonday);

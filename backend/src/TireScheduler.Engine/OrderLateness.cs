@@ -1,6 +1,6 @@
 namespace TireScheduler.Engine;
 
-// What the late flag of one order needs, for one schedule version (domain-model.md section 6).
+// What the late flag of one order needs, for one schedule version.
 // PlannedEnds are the planned ends of the order's lots in that version. CompletedAt is the last
 // actual end once every lot is completed, and null before.
 public sealed record LatenessFacts(

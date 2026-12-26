@@ -1,8 +1,4 @@
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using TireScheduler.Api.Modules.MasterData;
-using TireScheduler.Api.Modules.MasterData.Calendars;
 using TireScheduler.Api.Security;
 using static TireScheduler.Api.Tests.TestData.MasterDataTestData;
 
@@ -14,17 +10,16 @@ public sealed class MasterDataPersistenceTests(PostgresFixture postgres)
     public async Task AC_40_new_database_has_one_plant_default_calendar_with_three_shifts_monday_to_friday()
     {
         await using SchedulerApiFactory factory = new(postgres.NewDatabaseConnectionString());
-        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
-        MasterDataDbContext context = scope.ServiceProvider.GetRequiredService<MasterDataDbContext>();
+        using ApiSession admin = await factory.SignInAsRoleAsync(UserRole.Admin);
 
-        Calendar calendar = Assert.Single(await context.Calendars.Include(c => c.Shifts).ToListAsync(TestContext.Current.CancellationToken));
+        JsonElement calendar = Assert.Single((await admin.GetJsonAsync(CalendarsPath)).EnumerateArray());
 
-        Assert.True(calendar.IsPlantDefault);
-        DayOfWeek[] workingDays = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday];
-        (int, int)[] threeShifts = [(0, 8 * 60), (8 * 60, 16 * 60), (16 * 60, 24 * 60)];
+        Assert.True(calendar.GetProperty("isPlantDefault").GetBoolean());
+        string[] workingDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+        (string Start, string End)[] threeShifts = [("00:00", "08:00"), ("08:00", "16:00"), ("16:00", "24:00")];
         Assert.Equal(
-            workingDays.SelectMany(day => threeShifts.Select(shift => (day, shift.Item1, shift.Item2))),
-            calendar.Shifts.OrderBy(s => s.Weekday).ThenBy(s => s.StartMinuteOfDay).Select(s => (s.Weekday, s.StartMinuteOfDay, s.EndMinuteOfDay)));
+            workingDays.SelectMany(day => threeShifts.Select(shift => (day, shift.Start, shift.End))),
+            calendar.GetProperty("shifts").EnumerateArray().Select(s => (s.GetProperty("weekday").GetString()!, s.GetProperty("start").GetString()!, s.GetProperty("end").GetString()!)));
     }
 
     [Fact]

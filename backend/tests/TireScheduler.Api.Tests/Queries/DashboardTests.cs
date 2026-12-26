@@ -12,7 +12,7 @@ using static TireScheduler.Api.Tests.TestData.SchedulingTestData;
 
 namespace TireScheduler.Api.Tests.Queries;
 
-// F-RPT-1 (acceptance-criteria.md section 9): the planner dashboard of the live version, on a fixed
+// the planner dashboard of the live version, on a fixed
 // clock in Europe/Berlin.
 public sealed class DashboardTests : IAsyncDisposable
 {
@@ -77,7 +77,7 @@ public sealed class DashboardTests : IAsyncDisposable
         using ApiSession planner = await api.Factory.SignInAsRoleAsync(UserRole.Planner);
         int lotId = LotIds(await CreateOrderAsync(planner, NewOrder("SO-218", plant.ProductId, quantity: LotQuantity, dueDate: "2026-11-18")))[0];
         // Placed only in a scenario, ending Thu 10:00, after the end of the due day.
-        int scenarioId = await AddScenarioPlacementAsync(api.Factory, lotId, plant.Builder1, Berlin(19, 8), Berlin(19, 10));
+        int scenarioId = await CreateScenarioWithPlacementAsync(planner, lotId, plant.Builder1, Berlin(19, 8));
 
         JsonElement live = await planner.GetJsonAsync(DashboardPath(LiveVersion));
         JsonElement scenario = await planner.GetJsonAsync(DashboardPath(scenarioId.ToString(CultureInfo.InvariantCulture)));

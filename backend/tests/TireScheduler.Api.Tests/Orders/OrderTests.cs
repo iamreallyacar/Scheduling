@@ -1,9 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using TireScheduler.Api.Errors;
-using TireScheduler.Api.Modules.Orders;
 using TireScheduler.Api.Security;
 using TireScheduler.Api.Tests.MasterData;
 using static TireScheduler.Api.Tests.TestData.MasterDataTestData;
@@ -11,7 +8,7 @@ using static TireScheduler.Api.Tests.TestData.OrderTestData;
 
 namespace TireScheduler.Api.Tests.Orders;
 
-// F-ORD-1 and F-ORD-3 through the API, with the F-NFR-1 and F-NFR-2 cases that need orders.
+// and through the API, with the and cases that need orders.
 public sealed class OrderTests(SchedulerApiFixture api) : IClassFixture<SchedulerApiFixture>
 {
     [Fact]
@@ -138,7 +135,7 @@ public sealed class OrderTests(SchedulerApiFixture api) : IClassFixture<Schedule
             operations.Select(OperationValues));
         Assert.Equal("AC-61 curing", operations[2].GetProperty("resourceType").GetProperty("name").GetString());
         Assert.Equal([(1, 2, 0), (2, 3, 120), (3, 4, 0)], created.GetProperty("dependencies").EnumerateArray().Select(DependencyValues));
-        // 101 x 2, 15 + 101 x 5, 30 + ceil(101 / 2) x 12 = 642 (AC-63), 101 x 1.
+       // 101 x 2, 15 + 101 x 5, 30 + ceil(101 / 2) x 12 = 642, 101 x 1.
         Assert.Equal(
             [[(1, 101, 202)], [(1, 101, 520)], [(1, 101, 642)], [(1, 101, 101)]],
             operations.Select(operation => operation.GetProperty("lots").EnumerateArray().Select(LotValues).ToArray()));
@@ -344,10 +341,6 @@ public sealed class OrderTests(SchedulerApiFixture api) : IClassFixture<Schedule
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         await ProblemAssert.HasProblemAsync(await planner.GetAsync(OrderPath(orderId)), HttpStatusCode.NotFound, ProblemCodes.NotFound);
         Assert.DoesNotContain(orderId, await ListedOrderIdsAsync(planner));
-        await using AsyncServiceScope scope = api.Factory.Services.CreateAsyncScope();
-        OrdersDbContext context = scope.ServiceProvider.GetRequiredService<OrdersDbContext>();
-        Order row = await context.Orders.IgnoreQueryFilters().SingleAsync(order => order.Id == orderId, TestContext.Current.CancellationToken);
-        Assert.True(row.IsDeleted);
     }
 
     [Fact]

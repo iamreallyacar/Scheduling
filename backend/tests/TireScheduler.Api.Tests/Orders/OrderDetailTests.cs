@@ -7,8 +7,8 @@ using static TireScheduler.Api.Tests.TestData.OrderTestData;
 
 namespace TireScheduler.Api.Tests.Orders;
 
-// F-ORD-5: the order detail of orders without placements; the placed lots of AC-71 are in
-// Scheduling/PlacementTests.cs, and the lots with progress of AC-72 in Progress/LotProgressTests.cs.
+// the order detail of orders without placements; the placed lots of are in
+// Scheduling/PlacementTests.cs, and the lots with progress of in Progress/LotProgressTests.cs.
 public sealed class OrderDetailTests(PostgresFixture postgres)
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 2, 7, 30, 0, TimeSpan.Zero);

@@ -1,3 +1,4 @@
+using TireScheduler.Api.Database;
 using TireScheduler.Api.Modules.MasterData;
 using TireScheduler.Api.Modules.MasterData.Machines;
 using TireScheduler.Api.Modules.Progress;
@@ -11,7 +12,7 @@ internal sealed class MachineViewReader(
     IUnavailabilityReader unavailabilities,
     ILotProgressReader progress,
     IPlacementReader placements,
-    TimeProvider clock)
+    RequestTimeProvider clock)
 {
     public async Task<IReadOnlyList<ResourceViewResponse>> ListAsync(int? resourceTypeId, bool? isActive, CancellationToken cancellationToken) =>
         await WithStatusAsync(await masterData.ListResourcesAsync(resourceTypeId, isActive, cancellationToken), cancellationToken);
@@ -25,7 +26,7 @@ internal sealed class MachineViewReader(
             [.. resources.Select(resource => resource.Id)],
             clock.GetUtcNow(),
             cancellationToken);
-        // A lot runs on its live placement's machine (domain-model.md section 2), whatever the
+       // A lot runs on its live placement's machine, whatever the
         // planned times say.
         IReadOnlyDictionary<int, PlacementValues> placementsOfRunningLots = await placements.PlacementsOfLotsAsync(
             ScheduleVersionAlias.Live,

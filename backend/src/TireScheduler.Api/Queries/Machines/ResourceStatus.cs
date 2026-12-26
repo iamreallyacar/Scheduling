@@ -1,6 +1,6 @@
 namespace TireScheduler.Api.Queries.Machines;
 
-// The resource display status of domain-model.md section 6.
+// The resource display status.
 public enum ResourceStatus
 {
     Down,

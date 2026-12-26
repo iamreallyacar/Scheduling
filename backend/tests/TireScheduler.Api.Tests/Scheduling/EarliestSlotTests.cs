@@ -3,27 +3,26 @@ using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
 using TireScheduler.Api.Errors;
 using TireScheduler.Api.Security;
-using TireScheduler.Api.Tests.Fakes;
 using TireScheduler.Api.Tests.TestData;
 using static TireScheduler.Api.Tests.TestData.MasterDataTestData;
 using static TireScheduler.Api.Tests.TestData.OrderTestData;
 using static TireScheduler.Api.Tests.TestData.PlantTime;
+using static TireScheduler.Api.Tests.TestData.ProgressTestData;
 using static TireScheduler.Api.Tests.TestData.SchedulingTestData;
 
 namespace TireScheduler.Api.Tests.Scheduling;
 
-// F-SCH-11 at API level (acceptance-criteria.md section 5): the endpoint maps the engine's
+// at API level: the endpoint maps the engine's
 // earliest-slot search, which the engine tests cover in detail. The clock is fixed on Mon
-// 2026-11-16 09:30 plant time, so a search without notBefore starts there (AC-125).
+// 2026-11-16 09:30 plant time, so a search without notBefore starts there.
 public sealed class EarliestSlotTests : IAsyncDisposable
 {
     private static readonly DateTimeOffset Now = Berlin(16, 9, 30);
 
-    private readonly FakeLotActivity lotActivity = new();
     private readonly SchedulerApiFixture api;
 
     public EarliestSlotTests(PostgresFixture postgres) =>
-        api = SchedulerApiFixture.ForEachTest(postgres, new FakeTimeProvider(Now), lotActivity.ReplaceProgressIn);
+        api = SchedulerApiFixture.ForEachTest(postgres, new FakeTimeProvider(Now));
 
     public ValueTask DisposeAsync() => api.DisposeAsync();
 
@@ -40,7 +39,7 @@ public sealed class EarliestSlotTests : IAsyncDisposable
         // notBefore is not checked for whole minutes: the search starts at the next one (A45).
         JsonElement onPress2 = await viewer.GetJsonAsync(EarliestSlotPath(LiveVersion, curingLotId, plant.Press2, Berlin(17, 8).AddSeconds(-30)));
 
-        // Both presses are free from now; the tie goes to the name (AC-118).
+       // Both presses are free from now; the tie goes to the name.
         Assert.Equal(
             (curingLotId, plant.Press1, "AC194 Press 1", Now, Now.AddMinutes(CuringLotMinutes)),
             (fromNow.GetProperty("lotId").GetInt32(), fromNow.GetProperty("resource").GetProperty("id").GetInt32(),
@@ -59,7 +58,8 @@ public sealed class EarliestSlotTests : IAsyncDisposable
         TestPlant plant = await SchedulingTestData.CreatePlantAsync(api.Factory, "AC124");
         using ApiSession planner = await api.Factory.SignInAsRoleAsync(UserRole.Planner);
         JsonElement started = await CreateOrderAsync(planner, NewOrder("SO-124-S", plant.ProductId, quantity: LotQuantity));
-        lotActivity.StartedLotIds.Add(LotIds(started)[0]);
+        await PlaceLotAsync(planner, LotIds(started)[0], plant.Builder1, Berlin(16, 8));
+        await RecordProgressAsync(planner, LotIds(started)[0], Berlin(16, 8));
         JsonElement cancelled = await CreateOrderAsync(planner, NewOrder("SO-124-C", plant.ProductId, quantity: LotQuantity));
         await CancelOrderAsync(planner, cancelled.GetProperty("id").GetInt32());
 

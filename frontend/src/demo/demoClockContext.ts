@@ -5,12 +5,11 @@ import type {
   DemoFactoryEventResponse,
   DemoPendingConflictResponse,
   DemoPendingRushOrderResponse,
-} from './demoApi';
+} from '../api/generated';
 
 export interface DemoClockContextValue {
   isDemoActive: boolean;
   clock: DemoClockResponse | null;
-  virtualNowMs: number | null;
   interactionPaused: boolean;
   eventPaused: boolean;
   autoPilot: boolean;
@@ -38,7 +37,6 @@ function noop(): void {
 const FALLBACK_CLOCK: DemoClockContextValue = {
   isDemoActive: false,
   clock: null,
-  virtualNowMs: null,
   interactionPaused: false,
   eventPaused: false,
   autoPilot: false,
@@ -61,8 +59,15 @@ const FALLBACK_CLOCK: DemoClockContextValue = {
 
 export const DemoClockContext = createContext<DemoClockContextValue>(FALLBACK_CLOCK);
 
+/** High-frequency interpolated virtual timestamp (ms), isolated so non-clock consumers do not re-render at 10Hz. */
+export const DemoClockTickContext = createContext<number | null>(null);
+
 export function useDemoClock(): DemoClockContextValue {
   return useContext(DemoClockContext);
+}
+
+export function useDemoVirtualNowMs(): number | null {
+  return useContext(DemoClockTickContext);
 }
 
 /**

@@ -9,7 +9,7 @@ using static TireScheduler.Api.Tests.TestData.SchedulingTestData;
 
 namespace TireScheduler.Api.Tests.Progress;
 
-// F-PRG-2 (acceptance-criteria.md section 9): order progress derived from the completed lots, with
+// order progress derived from the completed lots, with
 // real progress and placements on the plant default calendar in Europe/Berlin.
 public sealed class OrderProgressTests : IAsyncDisposable
 {

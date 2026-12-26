@@ -9,7 +9,7 @@ using static TireScheduler.Api.Tests.TestData.OrderTestData;
 
 namespace TireScheduler.Api.Tests.Scheduling;
 
-// F-NFR-5 (AC-242): API schedule-view and interactive reads on the loaded stress preset (25 machines x 2 weeks).
+// API schedule-view and interactive reads on the loaded stress preset (25 machines x 2 weeks).
 public sealed class StressPerformanceTests(PostgresFixture postgres, ITestOutputHelper output)
 {
     private const double ApiTargetMs = 500.0;

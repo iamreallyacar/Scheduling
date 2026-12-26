@@ -1,22 +1,43 @@
 using System.Security.Cryptography;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Options;
+using TireScheduler.Api.Database;
 
 namespace TireScheduler.Api.Demo;
 
-internal sealed class DemoSandbox
+internal sealed class DemoSandbox : IDisposable
 {
+    private bool _disposed;
+
     public required string Id { get; init; }
 
-    public object SyncRoot { get; } = new();
+    public SemaphoreSlim Lock { get; } = new(1, 1);
 
-    public required DemoState State { get; set; }
+    public required SqliteConnection Connection { get; set; }
+
+    public required DemoClock Clock { get; set; }
+
+    public required DemoEventDirector EventDirector { get; set; }
 
     public DateTimeOffset LastAccessedUtc { get; set; }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        Connection.Dispose();
+        Lock.Dispose();
+    }
 }
 
-internal sealed class DemoSandboxStore
+internal sealed class DemoSandboxStore : IDisposable
 {
     private readonly DemoPlantTemplate _template;
+    private readonly IServiceScopeFactory _scopeFactory;
     private readonly TimeProvider _timeProvider;
     private readonly IOptions<DemoOptions> _options;
     private readonly object _lock = new();
@@ -24,10 +45,12 @@ internal sealed class DemoSandboxStore
 
     public DemoSandboxStore(
         DemoPlantTemplate template,
+        IServiceScopeFactory scopeFactory,
         TimeProvider timeProvider,
         IOptions<DemoOptions> options)
     {
         _template = template;
+        _scopeFactory = scopeFactory;
         _timeProvider = timeProvider;
         _options = options;
     }
@@ -36,10 +59,13 @@ internal sealed class DemoSandboxStore
     {
         get
         {
+            List<DemoSandbox>? toDispose;
             lock (_lock)
             {
-                PruneExpiredLocked(_timeProvider.GetUtcNow());
-                return _sandboxes.Count;
+                toDispose = PruneExpiredLocked(_timeProvider.GetUtcNow());
+                int count = _sandboxes.Count;
+                DisposeAll(toDispose);
+                return count;
             }
         }
     }
@@ -56,67 +82,77 @@ internal sealed class DemoSandboxStore
         }
 
         DateTimeOffset now = _timeProvider.GetUtcNow();
+        List<DemoSandbox>? toDispose;
+        DemoSandbox? found;
         lock (_lock)
         {
-            PruneExpiredLocked(now);
-            if (!_sandboxes.TryGetValue(sandboxId, out DemoSandbox? sandbox))
+            toDispose = PruneExpiredLocked(now);
+            if (_sandboxes.TryGetValue(sandboxId, out found))
             {
-                return null;
+                found.LastAccessedUtc = now;
             }
-
-            sandbox.LastAccessedUtc = now;
-            return sandbox;
         }
+
+        DisposeAll(toDispose);
+        return found;
     }
 
-    public DemoSandbox GetOrCreate(string? existingId, out bool createdNew)
+    public async Task<DemoSandbox> GetOrCreateAsync(string? existingId, CancellationToken cancellationToken)
     {
         DateTimeOffset now = _timeProvider.GetUtcNow();
+        List<DemoSandbox>? toDispose;
         lock (_lock)
         {
-            PruneExpiredLocked(now);
+            toDispose = PruneExpiredLocked(now);
             if (!string.IsNullOrWhiteSpace(existingId) && _sandboxes.TryGetValue(existingId, out DemoSandbox? existing))
             {
                 existing.LastAccessedUtc = now;
-                createdNew = false;
+                DisposeAll(toDispose);
                 return existing;
             }
         }
 
-        // Build/clone template state outside the global store lock to avoid blocking other visitors.
-        DemoState freshState = CreateInitializedState(now);
+        DisposeAll(toDispose);
+
+        // Clone and initialize SQLite sandbox outside the global store lock.
+        (SqliteConnection conn, DemoClock clock, DemoEventDirector director) = await CreateInitializedStateAsync(now, cancellationToken);
+        List<DemoSandbox>? evicted = null;
         lock (_lock)
         {
-            PruneExpiredLocked(now);
+            evicted = PruneExpiredLocked(now);
             if (!string.IsNullOrWhiteSpace(existingId) && _sandboxes.TryGetValue(existingId, out DemoSandbox? existing))
             {
                 existing.LastAccessedUtc = now;
-                createdNew = false;
+                conn.Dispose();
+                DisposeAll(evicted);
                 return existing;
             }
 
-            EvictIfFullLocked();
+            evicted = Merge(evicted, EvictIfFullLocked());
             DemoSandbox created = new()
             {
                 Id = GenerateId(),
-                State = freshState,
+                Connection = conn,
+                Clock = clock,
+                EventDirector = director,
                 LastAccessedUtc = now,
             };
             _sandboxes[created.Id] = created;
-            createdNew = true;
+            DisposeAll(evicted);
             return created;
         }
     }
 
-    public DemoSandbox Reset(string? existingId, out bool createdNew)
+    public async Task<DemoSandbox> ResetAsync(string? existingId, CancellationToken cancellationToken)
     {
         DateTimeOffset now = _timeProvider.GetUtcNow();
-        DemoState freshState = CreateInitializedState(now);
+        (SqliteConnection freshConn, DemoClock freshClock, DemoEventDirector freshDirector) = await CreateInitializedStateAsync(now, cancellationToken);
         DemoSandbox? existingToReset = null;
+        List<DemoSandbox>? toDispose = null;
 
         lock (_lock)
         {
-            PruneExpiredLocked(now);
+            toDispose = PruneExpiredLocked(now);
             if (!string.IsNullOrWhiteSpace(existingId) && _sandboxes.TryGetValue(existingId, out DemoSandbox? existing))
             {
                 existing.LastAccessedUtc = now;
@@ -124,34 +160,38 @@ internal sealed class DemoSandboxStore
             }
             else
             {
-                EvictIfFullLocked();
+                toDispose = Merge(toDispose, EvictIfFullLocked());
                 DemoSandbox created = new()
                 {
                     Id = GenerateId(),
-                    State = freshState,
+                    Connection = freshConn,
+                    Clock = freshClock,
+                    EventDirector = freshDirector,
                     LastAccessedUtc = now,
                 };
                 _sandboxes[created.Id] = created;
-                createdNew = true;
+                DisposeAll(toDispose);
                 return created;
             }
         }
 
-        lock (existingToReset.SyncRoot)
+        DisposeAll(toDispose);
+
+        await existingToReset.Lock.WaitAsync(cancellationToken);
+        try
         {
-            existingToReset.State = freshState;
+            SqliteConnection oldConn = existingToReset.Connection;
+            existingToReset.Connection = freshConn;
+            existingToReset.Clock = freshClock;
+            existingToReset.EventDirector = freshDirector;
+            oldConn.Dispose();
+        }
+        finally
+        {
+            existingToReset.Lock.Release();
         }
 
-        createdNew = false;
         return existingToReset;
-    }
-
-    private DemoState CreateInitializedState(DateTimeOffset realNow)
-    {
-        DemoState state = _template.CreateFreshState();
-        state.Clock = DemoClock.Create(realNow, DemoClockSpeed.RealTime);
-        state.AdvanceClock(realNow);
-        return state;
     }
 
     public void Remove(string? sandboxId)
@@ -161,10 +201,16 @@ internal sealed class DemoSandboxStore
             return;
         }
 
+        DemoSandbox? removed = null;
         lock (_lock)
         {
-            _sandboxes.Remove(sandboxId);
+            if (_sandboxes.Remove(sandboxId, out DemoSandbox? existing))
+            {
+                removed = existing;
+            }
         }
+
+        removed?.Dispose();
     }
 
     public DateTimeOffset ExpiresAt(DemoSandbox sandbox)
@@ -175,31 +221,78 @@ internal sealed class DemoSandboxStore
         }
     }
 
-    private void PruneExpiredLocked(DateTimeOffset now)
+    public void Dispose()
+    {
+        List<DemoSandbox> all;
+        lock (_lock)
+        {
+            all = [.. _sandboxes.Values];
+            _sandboxes.Clear();
+        }
+
+        DisposeAll(all);
+    }
+
+    private async Task<(SqliteConnection Connection, DemoClock Clock, DemoEventDirector Director)> CreateInitializedStateAsync(
+        DateTimeOffset realNow,
+        CancellationToken cancellationToken)
+    {
+        SqliteConnection conn = await _template.CreateFreshConnectionAsync(cancellationToken);
+        try
+        {
+            DemoClock clock = DemoClock.Create(realNow, DemoClockSpeed.RealTime);
+            DemoEventDirector director = DemoEventDirector.Create();
+            DateTimeOffset virtualNow = clock.Advance(realNow);
+
+            await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<SchedulerDatabaseSession>().UseSqlite(conn);
+            using IDisposable clockOverride = RequestTimeProvider.BeginOverride(virtualNow);
+            await DemoSimulation.AdvanceToAsync(scope.ServiceProvider, virtualNow, cancellationToken);
+            await director.AdvanceAsync(scope.ServiceProvider, clock, virtualNow, realNow, cancellationToken);
+
+            return (conn, clock, director);
+        }
+        catch
+        {
+            conn.Dispose();
+            throw;
+        }
+    }
+
+    private List<DemoSandbox>? PruneExpiredLocked(DateTimeOffset now)
     {
         DateTimeOffset cutoff = now - IdleTimeout;
-        List<string>? expired = null;
+        List<string>? expiredIds = null;
         foreach ((string id, DemoSandbox sandbox) in _sandboxes)
         {
             if (sandbox.LastAccessedUtc <= cutoff)
             {
-                expired ??= [];
-                expired.Add(id);
+                expiredIds ??= [];
+                expiredIds.Add(id);
             }
         }
 
-        if (expired is not null)
+        if (expiredIds is null)
         {
-            foreach (string id in expired)
+            return null;
+        }
+
+        List<DemoSandbox> removed = [];
+        foreach (string id in expiredIds)
+        {
+            if (_sandboxes.Remove(id, out DemoSandbox? sandbox))
             {
-                _sandboxes.Remove(id);
+                removed.Add(sandbox);
             }
         }
+
+        return removed;
     }
 
-    private void EvictIfFullLocked()
+    private List<DemoSandbox>? EvictIfFullLocked()
     {
         int max = MaxSessions;
+        List<DemoSandbox>? evicted = null;
         while (_sandboxes.Count >= max)
         {
             string? lruId = null;
@@ -218,7 +311,41 @@ internal sealed class DemoSandboxStore
                 break;
             }
 
-            _sandboxes.Remove(lruId);
+            if (_sandboxes.Remove(lruId, out DemoSandbox? evictedSandbox))
+            {
+                evicted ??= [];
+                evicted.Add(evictedSandbox);
+            }
+        }
+
+        return evicted;
+    }
+
+    private static List<DemoSandbox>? Merge(List<DemoSandbox>? first, List<DemoSandbox>? second)
+    {
+        if (first is null)
+        {
+            return second;
+        }
+
+        if (second is not null)
+        {
+            first.AddRange(second);
+        }
+
+        return first;
+    }
+
+    private static void DisposeAll(List<DemoSandbox>? sandboxes)
+    {
+        if (sandboxes is null)
+        {
+            return;
+        }
+
+        foreach (DemoSandbox sandbox in sandboxes)
+        {
+            sandbox.Dispose();
         }
     }
 

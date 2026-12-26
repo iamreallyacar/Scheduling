@@ -9,7 +9,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\TireScheduler.Engine\TireScheduler.Engine.csproj" />
-    <!-- The property tests run the engine on generated plants (DEC-32). -->
+   <!-- The property tests run the engine on generated plants. -->
     <ProjectReference Include="..\..\src\TireScheduler.PlantGenerator\TireScheduler.PlantGenerator.csproj" />
   </ItemGroup>
 </Project>

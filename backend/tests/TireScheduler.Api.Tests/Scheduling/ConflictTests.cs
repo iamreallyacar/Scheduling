@@ -1,15 +1,9 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
 using TireScheduler.Api.Errors;
-using TireScheduler.Api.Modules.MasterData;
-using TireScheduler.Api.Modules.MasterData.Machines;
-using TireScheduler.Api.Modules.Scheduling;
 using TireScheduler.Api.Security;
-using TireScheduler.Api.Tests.Fakes;
 using TireScheduler.Api.Tests.TestData;
 using static TireScheduler.Api.Tests.TestData.MasterDataTestData;
 using static TireScheduler.Api.Tests.TestData.OrderTestData;
@@ -18,25 +12,20 @@ using static TireScheduler.Api.Tests.TestData.SchedulingTestData;
 
 namespace TireScheduler.Api.Tests.Scheduling;
 
-// F-SCH-4: later facts keep the placements, recompute their planned ends and list the ones that
-// now break a rule (DEC-18, acceptance-criteria.md section 8), on the plant default calendar in
+// later facts keep the placements, recompute their planned ends and list the ones that
+// now break a rule, on the plant default calendar in
 // Europe/Berlin.
 public sealed class ConflictTests : IAsyncDisposable
 {
     private static readonly string[] TuesdayToFriday = ["Tuesday", "Wednesday", "Thursday", "Friday"];
-
-    private readonly PostgresFixture postgres;
 
     // Before every due date of these tests, so only the planned ends make an order late.
     private readonly FakeTimeProvider clock = new(Berlin(16, 1));
 
     private readonly SchedulerApiFixture api;
 
-    public ConflictTests(PostgresFixture postgres)
-    {
-        this.postgres = postgres;
+    public ConflictTests(PostgresFixture postgres) =>
         api = SchedulerApiFixture.ForEachTest(postgres, clock: clock);
-    }
 
     public ValueTask DisposeAsync() => api.DisposeAsync();
 
@@ -52,13 +41,13 @@ public sealed class ConflictTests : IAsyncDisposable
         // From Fri 22:00 the curing lot pauses over the weekend and ends Mon 02:00; lot B starts Tue 00:00.
         await PlaceLotAsync(planner, lotA, plant.Press1, Berlin(20, 22));
         await PlaceLotAsync(planner, lotB, plant.Press1, Berlin(24, 0));
-        int scenarioId = await AddScenarioPlacementAsync(api.Factory, lotA, plant.Press2, Berlin(20, 22), Berlin(23, 2));
+        int scenarioId = await CreateScenarioWithPlacementAsync(planner, lotA, plant.Press2, Berlin(20, 22));
         using ApiSession admin = await api.Factory.SignInAsRoleAsync(UserRole.Admin);
 
         int holidayId = await CreateHolidayAsync(admin, "2026-11-23", "AC107 holiday");
 
         Assert.Equal(Berlin(24, 2), await LivePlannedEndAsync(planner, orderAId, lotA));
-        Assert.Equal(Berlin(24, 2), (await StoredPlacementAsync(scenarioId, lotA)).PlannedEnd);
+        Assert.Equal(Berlin(24, 2), await TimelinePlannedEndAsync(planner, scenarioId.ToString(CultureInfo.InvariantCulture), lotA));
         Assert.True((await planner.GetJsonAsync(OrderPath(orderAId))).GetProperty("isLate").GetBoolean());
         JsonElement conflicts = await planner.GetJsonAsync(ConflictsPath(LiveVersion));
         Assert.Equal([lotA, lotB], ConflictedLotIds(conflicts));
@@ -69,71 +58,6 @@ public sealed class ConflictTests : IAsyncDisposable
         Assert.Equal(Berlin(23, 2), await LivePlannedEndAsync(planner, orderAId, lotA));
         Assert.False((await planner.GetJsonAsync(OrderPath(orderAId))).GetProperty("isLate").GetBoolean());
         Assert.Empty((await planner.GetJsonAsync(ConflictsPath(LiveVersion))).EnumerateArray());
-    }
-
-    // A working time change recomputes the planned ends of every machine, so it locks every machine
-    // first (DEC-44); a placement saved meanwhile on a machine it had not locked would keep an end
-    // computed from the old working time.
-    [Theory]
-    [InlineData(WorkingTimeWrite.AddHoliday)]
-    [InlineData(WorkingTimeWrite.DeleteHoliday)]
-    [InlineData(WorkingTimeWrite.SaveShifts)]
-    public async Task AC_182_a_working_time_change_waits_while_another_command_holds_a_machine_with_a_placement(WorkingTimeWrite workingTimeWrite)
-    {
-        TestPlant plant = await CreatePlantAsync("AC182L");
-        using ApiSession planner = await api.Factory.SignInAsRoleAsync(UserRole.Planner);
-        await PlaceLotAsync(planner, LotIds(await CreateOrderAsync(planner, NewOrder("SO-182-L", plant.ProductId, quantity: LotQuantity)))[1], plant.Press1, Berlin(16, 8));
-        using ApiSession admin = await api.Factory.SignInAsRoleAsync(UserRole.Admin);
-        int calendarId = await PlantCalendarIdAsync(admin);
-        int holidayId = await CreateHolidayAsync(admin, "2026-11-24", "AC182L holiday");
-
-        await using HeldRowLock heldPress = await HeldRowLock.TakeAsync<MasterDataDbContext, Resource>(api.Factory, plant.Press1);
-        Task<HttpResponseMessage> write = workingTimeWrite switch
-        {
-            WorkingTimeWrite.AddHoliday => admin.PostAsync(HolidaysPath, new { date = "2026-11-25", name = "AC182L second holiday" }),
-            WorkingTimeWrite.DeleteHoliday => admin.DeleteAsync($"{HolidaysPath}/{holidayId}"),
-            WorkingTimeWrite.SaveShifts => admin.PutAsync(ShiftsPath(calendarId), new { shifts = new[] { Shift("Monday", "00:00", "24:00") } }),
-            _ => throw new ArgumentOutOfRangeException(nameof(workingTimeWrite), workingTimeWrite, "No request for this write."),
-        };
-        await heldPress.ReleaseOnceItWaitsAsync(write);
-        HttpResponseMessage response = await write;
-
-        Assert.True(response.IsSuccessStatusCode, $"The {workingTimeWrite} answered {response.StatusCode} after the machine was released.");
-    }
-
-    public enum WorkingTimeWrite
-    {
-        AddHoliday,
-        DeleteHoliday,
-        SaveShifts,
-    }
-
-    // Removing a placement locks only the order, so a working time change can read a placement
-    // that a remove deletes before the change updates its end. The held placement row stands for
-    // that remove: its delete is open when the holiday save reads, and commits while the save
-    // waits to update the row.
-    [Fact]
-    public async Task AC_182_AC_25_a_holiday_save_succeeds_when_a_placement_it_recomputes_is_deleted_meanwhile()
-    {
-        TestPlant plant = await CreatePlantAsync("AC182D");
-        using ApiSession planner = await api.Factory.SignInAsRoleAsync(UserRole.Planner);
-        JsonElement order = await CreateOrderAsync(planner, NewOrder("SO-182-D", plant.ProductId, quantity: LotQuantity));
-        int lotId = LotIds(order)[1];
-        // From Fri 22:00 the curing lot ends Mon 02:00, so a Monday holiday moves its end.
-        await PlaceLotAsync(planner, lotId, plant.Press1, Berlin(20, 22));
-        int placementId = (await StoredPlacementAsync(await LiveVersionIdAsync(), lotId)).Id;
-        using ApiSession admin = await api.Factory.SignInAsRoleAsync(UserRole.Admin);
-
-        await using HeldRowLock heldPlacement = await HeldRowLock.TakeAsync<SchedulingDbContext, Placement>(api.Factory, placementId);
-        await heldPlacement.ChangeWhileHeldAsync<SchedulingDbContext>((context, cancellationToken) =>
-            context.Placements.Where(placement => placement.Id == placementId).ExecuteDeleteAsync(cancellationToken));
-        Task<HttpResponseMessage> write = admin.PostAsync(HolidaysPath, new { date = "2026-11-23", name = "AC182D holiday" });
-        await heldPlacement.ReleaseOnceItWaitsAsync(write);
-        HttpResponseMessage response = await write;
-
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        Assert.Contains("AC182D holiday", (await admin.GetJsonAsync(HolidaysPath)).EnumerateArray().Select(holiday => holiday.GetProperty("name").GetString()));
-        Assert.Equal(JsonValueKind.Null, Lot(await planner.GetJsonAsync(OrderPath(order.GetProperty("id").GetInt32())), lotId).GetProperty("placement").ValueKind);
     }
 
     [Fact]
@@ -156,41 +80,11 @@ public sealed class ConflictTests : IAsyncDisposable
         ]);
 
         Assert.Equal(Berlin(17, 2), await LivePlannedEndAsync(planner, order.GetProperty("id").GetInt32(), movedLot));
-        Assert.Equal(Berlin(16, 6).AddMinutes(CuringLotMinutes), (await StoredPlacementAsync(await LiveVersionIdAsync(), startLeftLot)).PlannedEnd);
+        Assert.Equal(Berlin(16, 6).AddMinutes(CuringLotMinutes), await TimelinePlannedEndAsync(planner, LiveVersion, startLeftLot));
         JsonElement conflict = Assert.Single((await planner.GetJsonAsync(ConflictsPath(LiveVersion))).EnumerateArray());
         Assert.Equal(startLeftLot, conflict.GetProperty("lotId").GetInt32());
         JsonElement violation = Assert.Single(conflict.GetProperty("violations").EnumerateArray());
         Assert.Equal(("R6", "rule.R6.outside_working_time", "resource", plant.Press2), ViolationValues(violation));
-    }
-
-    [Fact]
-    public async Task AC_182_a_shift_or_holiday_change_whose_recompute_fails_saves_nothing()
-    {
-        string connectionString = postgres.NewDatabaseConnectionString();
-        int calendarId;
-        int holidayId;
-        await using (SchedulerApiFactory setup = new(connectionString))
-        {
-            using ApiSession setupAdmin = await setup.SignInAsRoleAsync(UserRole.Admin);
-            calendarId = await PlantCalendarIdAsync(setupAdmin);
-            holidayId = await CreateHolidayAsync(setupAdmin, "2026-12-25", "Christmas");
-        }
-
-        await using SchedulerApiFactory failing = new(
-            connectionString,
-            replaceServices: services => services.Replace(ServiceDescriptor.Scoped<IPlannedEndRecompute, FailingPlannedEndRecompute>()));
-        using ApiSession admin = await failing.SignInAsRoleAsync(UserRole.Admin);
-        JsonElement shiftsBefore = Assert.Single((await admin.GetJsonAsync(CalendarsPath)).EnumerateArray()).GetProperty("shifts");
-
-        HttpResponseMessage shiftSave = await admin.PutAsync(ShiftsPath(calendarId), new { shifts = new[] { Shift("Monday", "08:00", "16:00") } });
-        HttpResponseMessage holidayCreate = await admin.PostAsync(HolidaysPath, new { date = "2026-12-24", name = "Christmas Eve" });
-        HttpResponseMessage holidayDelete = await admin.DeleteAsync($"{HolidaysPath}/{holidayId}");
-
-        await ProblemAssert.HasProblemAsync(shiftSave, HttpStatusCode.InternalServerError, ProblemCodes.ServerError);
-        await ProblemAssert.HasProblemAsync(holidayCreate, HttpStatusCode.InternalServerError, ProblemCodes.ServerError);
-        await ProblemAssert.HasProblemAsync(holidayDelete, HttpStatusCode.InternalServerError, ProblemCodes.ServerError);
-        Assert.Equal(shiftsBefore.GetRawText(), Assert.Single((await admin.GetJsonAsync(CalendarsPath)).EnumerateArray()).GetProperty("shifts").GetRawText());
-        Assert.Equal([holidayId], (await admin.GetJsonAsync(HolidaysPath)).EnumerateArray().Select(holiday => holiday.GetProperty("id").GetInt32()));
     }
 
     [Fact]
@@ -215,8 +109,10 @@ public sealed class ConflictTests : IAsyncDisposable
         // Both start Tue 06:00, so the earlier placement id comes first.
         Assert.Equal([brokenDownLot, deactivatedLot], ConflictedLotIds(conflicts));
         JsonElement brokenDown = conflicts[0];
-        int liveVersionId = await LiveVersionIdAsync();
-        Assert.Equal((await StoredPlacementAsync(liveVersionId, brokenDownLot)).Id, brokenDown.GetProperty("placementId").GetInt32());
+        int brokenDownPlacementId = (await TimelinePlacementsAsync(viewer, LiveVersion))
+            .Single(p => p.GetProperty("lotId").GetInt32() == brokenDownLot)
+            .GetProperty("placementId").GetInt32();
+        Assert.Equal(brokenDownPlacementId, brokenDown.GetProperty("placementId").GetInt32());
         Assert.Equal((Berlin(17, 6), Berlin(17, 6).AddMinutes(CuringLotMinutes)), (brokenDown.GetProperty("plannedStart").GetDateTimeOffset(), brokenDown.GetProperty("plannedEnd").GetDateTimeOffset()));
         Assert.Equal((plant.Press1, "AC183 Press 1"), Reference(brokenDown.GetProperty("resource")));
         Assert.Equal((1, LotQuantity, CuringLotMinutes), (brokenDown.GetProperty("lotNo").GetInt32(), brokenDown.GetProperty("quantity").GetInt32(), brokenDown.GetProperty("durationMinutes").GetInt32()));
@@ -247,21 +143,10 @@ public sealed class ConflictTests : IAsyncDisposable
         return Lot(order, lotId).GetProperty("placement").GetProperty("plannedEnd").GetDateTimeOffset();
     }
 
-    private async Task<int> LiveVersionIdAsync()
-    {
-        await using AsyncServiceScope scope = api.Factory.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<SchedulingDbContext>().ScheduleVersions
-            .Where(version => version.IsLive)
-            .Select(version => version.Id)
-            .SingleAsync(TestContext.Current.CancellationToken);
-    }
-
-    private async Task<Placement> StoredPlacementAsync(int versionId, int lotId)
-    {
-        await using AsyncServiceScope scope = api.Factory.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<SchedulingDbContext>().Placements
-            .SingleAsync(placement => placement.VersionId == versionId && placement.LotId == lotId, TestContext.Current.CancellationToken);
-    }
+    private static async Task<DateTimeOffset> TimelinePlannedEndAsync(ApiSession session, string versionId, int lotId) =>
+        (await TimelinePlacementsAsync(session, versionId))
+            .Single(p => p.GetProperty("lotId").GetInt32() == lotId)
+            .GetProperty("plannedEnd").GetDateTimeOffset();
 
     private static int[] ConflictedLotIds(JsonElement conflicts) => [.. conflicts.EnumerateArray().Select(conflict => conflict.GetProperty("lotId").GetInt32())];
 

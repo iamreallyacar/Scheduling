@@ -1,3 +1,4 @@
+using TireScheduler.Api.Database;
 using TireScheduler.Api.Modules.MasterData;
 using TireScheduler.Api.Modules.Orders;
 using TireScheduler.Api.Modules.Progress;
@@ -18,7 +19,7 @@ internal sealed class TimelineReader(
     ILotProgressReader progress,
     IMasterDataReader masterData,
     MachineViewReader machines,
-    TimeProvider clock)
+    RequestTimeProvider clock)
 {
     public async Task<TimelineResponse> GetAsync(string versionId, TimelineRange range, CancellationToken cancellationToken)
     {

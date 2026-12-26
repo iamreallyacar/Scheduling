@@ -2,8 +2,8 @@ using static TireScheduler.Engine.Tests.TestPlant;
 
 namespace TireScheduler.Engine.Tests;
 
-// FindConflicts: placements that a later fact made break a rule stay and are listed (DEC-18).
-// The stored planned ends are used as they are; the caller recomputes them first (AC-107).
+// FindConflicts: placements that a later fact made break a rule stay and are listed.
+// The stored planned ends are used as they are; the caller recomputes them first.
 public sealed class ConflictTests
 {
     private const int LotA = 101;

@@ -2,7 +2,7 @@ using static TireScheduler.Engine.Tests.TestPlant;
 
 namespace TireScheduler.Engine.Tests;
 
-// R6: the planned end consumes working time from the resource's calendar (domain-model.md section 4).
+// R6: the planned end consumes working time from the resource's calendar.
 public sealed class PlannedEndTests
 {
     private const int LotA = 101;

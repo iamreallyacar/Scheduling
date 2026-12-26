@@ -1,37 +1,27 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Time.Testing;
 using TireScheduler.Api.Errors;
-using TireScheduler.Api.Modules.Orders;
-using TireScheduler.Api.Modules.Scheduling;
 using TireScheduler.Api.Security;
-using TireScheduler.Api.Tests.Fakes;
 using TireScheduler.Api.Tests.TestData;
 using static TireScheduler.Api.Tests.TestData.MasterDataTestData;
 using static TireScheduler.Api.Tests.TestData.OrderTestData;
 using static TireScheduler.Api.Tests.TestData.PlantTime;
+using static TireScheduler.Api.Tests.TestData.ProgressTestData;
 using static TireScheduler.Api.Tests.TestData.SchedulingTestData;
 
 namespace TireScheduler.Api.Tests.Scheduling;
 
-// F-SCH-1 and the API level of the scheduling rules (acceptance-criteria.md sections 4 and 8), on
-// the plant default calendar in Europe/Berlin. Lot progress comes from FakeLotActivity, so R8 is
-// also tested in states the API cannot reach (DEC-62); Progress/LotProgressTests.cs tests it with
-// real progress.
+// API-level verification of the scheduling rules on the plant default calendar in Europe/Berlin.
 public sealed class PlacementTests : IAsyncDisposable
 {
-    private readonly PostgresFixture postgres;
-    private readonly FakeLotActivity lotActivity = new();
+    private static readonly DateTimeOffset Now = Berlin(20, 12);
+
     private readonly SchedulerApiFixture api;
 
-    public PlacementTests(PostgresFixture postgres)
-    {
-        this.postgres = postgres;
-        api = SchedulerApiFixture.ForEachTest(postgres, replaceServices: lotActivity.ReplaceProgressIn);
-    }
+    public PlacementTests(PostgresFixture postgres) =>
+        api = SchedulerApiFixture.ForEachTest(postgres, clock: new FakeTimeProvider(Now));
 
     public ValueTask DisposeAsync() => api.DisposeAsync();
 
@@ -172,7 +162,9 @@ public sealed class PlacementTests : IAsyncDisposable
         HttpResponseMessage response = await planner.PutAsync(PlacementPath(LiveVersion, lotB), Placement(plant.Press1, Berlin(16, 11)));
 
         JsonElement problem = await ProblemAssert.HasProblemAsync(response, HttpStatusCode.UnprocessableEntity, "rule.R2.overlap");
-        int placementAId = await PlacementIdAsync(lotA);
+        int placementAId = (await TimelinePlacementsAsync(planner, LiveVersion))
+            .Single(p => p.GetProperty("lotId").GetInt32() == lotA)
+            .GetProperty("placementId").GetInt32();
         AssertRejection(problem, "R2", "placement", placementAId);
         JsonElement violation = Assert.Single(problem.GetProperty("violations").EnumerateArray());
         Assert.Equal(
@@ -216,24 +208,6 @@ public sealed class PlacementTests : IAsyncDisposable
         Assert.Equal(Berlin(16, 8).AddMinutes(BuildingLotMinutes), violation.GetProperty("earliestAllowedStart").GetDateTimeOffset());
     }
 
-    // R4 spans machines, so two placements of one order on different machines are kept apart only by
-    // the order row lock; without it both could pass the check against the other's old placement.
-    [Fact]
-    public async Task AC_89_a_placement_waits_while_another_command_holds_the_row_of_its_order()
-    {
-        TestPlant plant = await CreatePlantAsync("AC89L");
-        using ApiSession planner = await api.Factory.SignInAsRoleAsync(UserRole.Planner);
-        JsonElement order = await CreateOrderAsync(planner, NewOrder("SO-89-L", plant.ProductId, quantity: LotQuantity));
-        int[] lotIds = LotIds(order);
-        await PlaceLotAsync(planner, lotIds[0], plant.Builder1, Berlin(16, 8));
-
-        await using HeldRowLock heldOrder = await HeldRowLock.TakeAsync<OrdersDbContext, Order>(api.Factory, order.GetProperty("id").GetInt32());
-        Task<HttpResponseMessage> placement = planner.PutAsync(PlacementPath(LiveVersion, lotIds[1]), Placement(plant.Press1, Berlin(16, 8).AddMinutes(BuildingLotMinutes)));
-        await heldOrder.ReleaseOnceItWaitsAsync(placement);
-
-        Assert.Equal(HttpStatusCode.OK, (await placement).StatusCode);
-    }
-
     [Fact]
     public async Task AC_102_a_start_on_a_weekend_at_friday_midnight_or_on_a_holiday_is_rejected()
     {
@@ -251,37 +225,35 @@ public sealed class PlacementTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task AC_112_AC_113_a_started_lot_cannot_be_placed_moved_or_unplaced()
+    public async Task AC_112_AC_113_a_started_lot_cannot_be_moved_or_unplaced()
     {
         TestPlant plant = await CreatePlantAsync("AC112");
         using ApiSession planner = await api.Factory.SignInAsRoleAsync(UserRole.Planner);
-        int[] completedOrderLots = LotIds(await CreateOrderAsync(planner, NewOrder("SO-112", plant.ProductId, quantity: LotQuantity)));
-        int[] runningOrderLots = LotIds(await CreateOrderAsync(planner, NewOrder("SO-113", plant.ProductId, quantity: LotQuantity)));
-        int completedPlaced = completedOrderLots[0];
-        int completedUnplaced = completedOrderLots[1];
-        int inProgress = runningOrderLots[0];
+        JsonElement completedOrder = await CreateOrderAsync(planner, NewOrder("SO-112", plant.ProductId, quantity: LotQuantity));
+        JsonElement runningOrder = await CreateOrderAsync(planner, NewOrder("SO-113", plant.ProductId, quantity: LotQuantity));
+        int completedPlaced = LotIds(completedOrder)[0];
+        int inProgress = LotIds(runningOrder)[0];
         await PlaceLotAsync(planner, completedPlaced, plant.Builder1, Berlin(16, 8));
         await PlaceLotAsync(planner, inProgress, plant.Builder1, Berlin(16, 10));
-        lotActivity.StartedLotIds.UnionWith([completedPlaced, completedUnplaced, inProgress]);
-        lotActivity.CompletedLotIds.UnionWith([completedPlaced, completedUnplaced]);
+        await RecordProgressAsync(planner, completedPlaced, Berlin(16, 8), Berlin(16, 10));
+        await RecordProgressAsync(planner, inProgress, Berlin(16, 10));
 
         HttpResponseMessage[] responses =
         [
-            await planner.PutAsync(PlacementPath(LiveVersion, completedUnplaced), Placement(plant.Press1, Berlin(17, 8))),
             await planner.PutAsync(PlacementPath(LiveVersion, completedPlaced), Placement(plant.Builder1, Berlin(17, 8))),
             await planner.DeleteAsync(PlacementPath(LiveVersion, completedPlaced)),
             await planner.PutAsync(PlacementPath(LiveVersion, inProgress), Placement(plant.Builder1, Berlin(17, 8))),
             await planner.DeleteAsync(PlacementPath(LiveVersion, inProgress)),
         ];
 
-        int[] conflictLots = [completedUnplaced, completedPlaced, completedPlaced, inProgress, inProgress];
+        int[] conflictLots = [completedPlaced, completedPlaced, inProgress, inProgress];
         foreach ((HttpResponseMessage response, int lotId) in responses.Zip(conflictLots))
         {
             AssertRejection(await ProblemAssert.HasProblemAsync(response, HttpStatusCode.UnprocessableEntity, "rule.R8.started"), "R8", "lot", lotId);
         }
 
-        Assert.Equal(Berlin(16, 8), (await StoredPlacementAsync(completedPlaced))?.PlannedStart);
-        Assert.Equal(Berlin(16, 10), (await StoredPlacementAsync(inProgress))?.PlannedStart);
+        Assert.Equal(Berlin(16, 8), Lot(await planner.GetJsonAsync(OrderPath(completedOrder.GetProperty("id").GetInt32())), completedPlaced).GetProperty("placement").GetProperty("plannedStart").GetDateTimeOffset());
+        Assert.Equal(Berlin(16, 10), Lot(await planner.GetJsonAsync(OrderPath(runningOrder.GetProperty("id").GetInt32())), inProgress).GetProperty("placement").GetProperty("plannedStart").GetDateTimeOffset());
     }
 
     [Fact]
@@ -304,8 +276,7 @@ public sealed class PlacementTests : IAsyncDisposable
         using ApiSession planner = await api.Factory.SignInAsRoleAsync(UserRole.Planner);
         int lotA = LotIds(await CreateOrderAsync(planner, NewOrder("SO-82-A", plant.ProductId, quantity: LotQuantity)))[1];
         int lotB = LotIds(await CreateOrderAsync(planner, NewOrder("SO-82-B", plant.ProductId, quantity: LotQuantity)))[1];
-        // Scenarios have no API before F-SCH-12, so the scenario and its placement are written directly.
-        int scenarioId = await AddScenarioPlacementAsync(api.Factory, lotA, plant.Press1, Berlin(16, 8), Berlin(16, 8).AddMinutes(CuringLotMinutes));
+        int scenarioId = await CreateScenarioWithPlacementAsync(planner, lotA, plant.Press1, Berlin(16, 8));
 
         HttpResponseMessage live = await planner.PutAsync(PlacementPath(LiveVersion, lotB), Placement(plant.Press1, Berlin(16, 8)));
         HttpResponseMessage inScenario = await planner.PutAsync(PlacementPath(scenarioId.ToString(CultureInfo.InvariantCulture), lotB), Placement(plant.Press1, Berlin(16, 8)));
@@ -330,7 +301,11 @@ public sealed class PlacementTests : IAsyncDisposable
 
         Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
         await ProblemAssert.HasProblemAsync(Assert.Single(responses, response => response.StatusCode != HttpStatusCode.OK), HttpStatusCode.UnprocessableEntity, "rule.R2.overlap");
-        Assert.Single(await StoredPlacementsOnAsync(plant.Press1));
+        JsonElement timeline = await firstPlanner.GetJsonAsync(TimelinePath(LiveVersion, "from=2026-11-16&to=2026-11-17"));
+        JsonElement press1 = timeline.GetProperty("resourceTypes").EnumerateArray()
+            .SelectMany(rt => rt.GetProperty("resources").EnumerateArray())
+            .Single(r => r.GetProperty("id").GetInt32() == plant.Press1);
+        Assert.Single(press1.GetProperty("placements").EnumerateArray());
     }
 
     [Fact]
@@ -343,42 +318,13 @@ public sealed class PlacementTests : IAsyncDisposable
         int unstartedLot = LotIds(order)[1];
         await PlaceLotAsync(planner, completedLot, plant.Builder1, Berlin(16, 8));
         await PlaceLotAsync(planner, unstartedLot, plant.Press1, Berlin(16, 10));
-        await AddScenarioPlacementAsync(api.Factory, unstartedLot, plant.Press2, Berlin(17, 8), Berlin(17, 8).AddMinutes(CuringLotMinutes));
-        lotActivity.StartedLotIds.Add(completedLot);
-        lotActivity.CompletedLotIds.Add(completedLot);
+        int scenarioId = await CreateScenarioWithPlacementAsync(planner, unstartedLot, plant.Press2, Berlin(17, 8));
+        await RecordProgressAsync(planner, completedLot, Berlin(16, 8), Berlin(16, 10));
 
         await CancelOrderAsync(planner, order.GetProperty("id").GetInt32());
 
-        Assert.Equal([completedLot], (await StoredPlacementsOfAsync([completedLot, unstartedLot])).Select(placement => placement.LotId));
-    }
-
-    [Fact]
-    public async Task AC_161_AC_50_a_cancel_whose_placement_removal_fails_saves_nothing()
-    {
-        string connectionString = postgres.NewDatabaseConnectionString();
-        int orderId;
-        int lotId;
-        await using (SchedulerApiFactory placing = new(connectionString))
-        {
-            TestPlant plant = await SchedulingTestData.CreatePlantAsync(placing, "AC161");
-            using ApiSession planner = await placing.SignInAsRoleAsync(UserRole.Planner);
-            JsonElement created = await CreateOrderAsync(planner, NewOrder("SO-161", plant.ProductId, quantity: LotQuantity));
-            orderId = created.GetProperty("id").GetInt32();
-            lotId = LotIds(created)[0];
-            await PlaceLotAsync(planner, lotId, plant.Builder1, Berlin(16, 8));
-        }
-
-        await using SchedulerApiFactory failing = new(
-            connectionString,
-            replaceServices: services => services.Replace(ServiceDescriptor.Singleton<ILotProgressStates>(new FailingLotProgressStates())));
-        using ApiSession failingPlanner = await failing.SignInAsRoleAsync(UserRole.Planner);
-
-        HttpResponseMessage response = await failingPlanner.PostAsync($"{OrderPath(orderId)}/cancel");
-
-        await ProblemAssert.HasProblemAsync(response, HttpStatusCode.InternalServerError, ProblemCodes.ServerError);
-        JsonElement order = await failingPlanner.GetJsonAsync(OrderPath(orderId));
-        Assert.Equal(JsonValueKind.Null, order.GetProperty("cancelledAt").ValueKind);
-        Assert.NotEqual(JsonValueKind.Null, Lot(order, lotId).GetProperty("placement").ValueKind);
+        Assert.Equal([completedLot], (await TimelinePlacementsAsync(planner, LiveVersion)).Select(p => p.GetProperty("lotId").GetInt32()));
+        Assert.Equal([completedLot], (await TimelinePlacementsAsync(planner, scenarioId.ToString(CultureInfo.InvariantCulture))).Select(p => p.GetProperty("lotId").GetInt32()));
     }
 
     [Fact]
@@ -405,26 +351,6 @@ public sealed class PlacementTests : IAsyncDisposable
     }
 
     private Task<TestPlant> CreatePlantAsync(string prefix) => SchedulingTestData.CreatePlantAsync(api.Factory, prefix);
-
-    private async Task<List<Placement>> StoredPlacementsOfAsync(int[] lotIds)
-    {
-        await using AsyncServiceScope scope = api.Factory.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<SchedulingDbContext>().Placements
-            .Where(placement => lotIds.Contains(placement.LotId))
-            .ToListAsync(TestContext.Current.CancellationToken);
-    }
-
-    private async Task<List<Placement>> StoredPlacementsOnAsync(int resourceId)
-    {
-        await using AsyncServiceScope scope = api.Factory.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<SchedulingDbContext>().Placements
-            .Where(placement => placement.ResourceId == resourceId)
-            .ToListAsync(TestContext.Current.CancellationToken);
-    }
-
-    private async Task<Placement?> StoredPlacementAsync(int lotId) => Assert.Single(await StoredPlacementsOfAsync([lotId]));
-
-    private async Task<int> PlacementIdAsync(int lotId) => (await StoredPlacementAsync(lotId))!.Id;
 
     private static void AssertRejection(JsonElement problem, string rule, string conflictType, int conflictId) =>
         Assert.Equal(

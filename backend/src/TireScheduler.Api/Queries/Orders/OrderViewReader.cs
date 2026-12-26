@@ -1,3 +1,4 @@
+using TireScheduler.Api.Database;
 using TireScheduler.Api.Modules.MasterData;
 using TireScheduler.Api.Modules.Orders;
 using TireScheduler.Api.Modules.Progress;
@@ -7,7 +8,7 @@ namespace TireScheduler.Api.Queries.Orders;
 
 // The order reads: what Orders stores, with the statuses, late flag and progress derived
 // on every read from the placements of the live version and the lots' progress.
-internal sealed class OrderViewReader(IOrderReader orders, IPlacementReader placements, ILotProgressReader progress, IMasterDataReader masterData, TimeProvider clock)
+internal sealed class OrderViewReader(IOrderReader orders, IPlacementReader placements, ILotProgressReader progress, IMasterDataReader masterData, RequestTimeProvider clock)
 {
     public async Task<OrderResponse> GetAsync(int orderId, CancellationToken cancellationToken)
     {

@@ -5,7 +5,7 @@ using Testcontainers.PostgreSql;
 
 namespace TireScheduler.Api.Tests;
 
-// One real PostgreSQL container per test run (TESTING.md section "Test levels"). Needs Docker.
+// One real PostgreSQL container per test run. Needs Docker.
 public sealed class PostgresFixture : IAsyncLifetime
 {
     private readonly PostgreSqlContainer container = new PostgreSqlBuilder("postgres:18").Build();

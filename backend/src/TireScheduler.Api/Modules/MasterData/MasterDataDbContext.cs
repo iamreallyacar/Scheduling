@@ -104,5 +104,6 @@ internal sealed class MasterDataDbContext(DbContextOptions<MasterDataDbContext> 
                 "CK_RoutingDependencies_LagAndStages",
                 "\"MinLagMinutes\" >= 0 AND \"PredecessorStageId\" <> \"SuccessorStageId\""));
         });
+        this.ApplySqliteConventionsIfNeeded(modelBuilder);
     }
 }

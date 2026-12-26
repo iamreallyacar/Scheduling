@@ -2,7 +2,7 @@ using TireScheduler.PlantGenerator;
 
 namespace TireScheduler.Engine.Tests;
 
-// The generated plants of the property tests (DEC-56). 2027-03-22 is the week of the
+// The generated plants of the property tests. 2027-03-22 is the week of the
 // spring-forward change in Europe/Berlin.
 internal static class GeneratedPlants
 {
@@ -44,7 +44,7 @@ internal static class GeneratedPlants
     }
 
     // PlantSnapshot numbers the lots in the order of the generated orders and their stages
-    // (AC-193), so the lots of each order follow one another.
+   //, so the lots of each order follow one another.
     public static IEnumerable<int[]> LotIdsByOrder(GeneratedPlant plant, ScheduleSnapshot snapshot)
     {
         Dictionary<string, int> stageCountByProduct = plant.Products.ToDictionary(product => product.Code, product => product.Stages.Count);

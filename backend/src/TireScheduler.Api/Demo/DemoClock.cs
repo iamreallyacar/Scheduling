@@ -1,3 +1,7 @@
+using Microsoft.EntityFrameworkCore;
+using TireScheduler.Api.Modules.Orders;
+using TireScheduler.Api.Modules.Progress;
+using TireScheduler.Api.Modules.Scheduling;
 using TireScheduler.Engine;
 
 namespace TireScheduler.Api.Demo;
@@ -102,53 +106,74 @@ internal sealed class DemoClock
 
         return virtualNow;
     }
-
-    public DemoClock DeepClone() => new(AnchorVirtualUtc, AnchorRealUtc, Speed, InteractionPaused, EventPaused);
 }
 
 internal static class DemoSimulation
 {
-    public static void AdvanceTo(DemoState state, DateTimeOffset virtualNow)
+    public static async Task AdvanceToAsync(IServiceProvider services, DateTimeOffset virtualNow, CancellationToken cancellationToken)
     {
-        DateTimeOffset nowMinute = DemoSchedulingHandler.FloorToMinute(virtualNow);
+        DateTimeOffset nowMinute = DemoPlantTemplate.FloorToMinute(virtualNow);
 
-        // Fast no-op check: skip dictionary allocations when nothing can start or complete at nowMinute.
-        bool anyCandidate = state.Placements.Any(p =>
-            p.VersionId == DemoState.LiveVersionId
-            && ((p.PlannedStart <= nowMinute && !state.LotProgress.ContainsKey(p.LotId))
-                || (p.PlannedEnd <= nowMinute && state.LotProgress.TryGetValue(p.LotId, out DemoLotProgress? prog) && prog.ActualEnd is null)));
-        if (!anyCandidate)
+        SchedulingDbContext schedDb = services.GetRequiredService<SchedulingDbContext>();
+        ScheduleVersion? liveVersion = await schedDb.ScheduleVersions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(v => v.IsLive, cancellationToken);
+        if (liveVersion is null)
         {
             return;
         }
 
-        Dictionary<int, DemoOrder> activeOrders = state.Orders
-            .Where(o => o.DeletedAt is null && o.CancelledAt is null)
-            .ToDictionary(o => o.Id);
-        if (activeOrders.Count == 0)
-        {
-            return;
-        }
-
-        Dictionary<int, DemoOperation> activeOps = state.Operations
-            .Where(op => activeOrders.ContainsKey(op.OrderId))
-            .ToDictionary(op => op.Id);
-        Dictionary<int, DemoLot> activeLots = state.Lots
-            .Where(l => activeOps.ContainsKey(l.OperationId))
-            .ToDictionary(l => l.Id);
-
-        List<DemoPlacement> livePlacements = state.Placements
-            .Where(p => p.VersionId == DemoState.LiveVersionId && activeLots.ContainsKey(p.LotId))
+        ProgressDbContext progressDb = services.GetRequiredService<ProgressDbContext>();
+        List<Placement> livePlacements = await schedDb.Placements
+            .AsNoTracking()
+            .Where(p => p.VersionId == liveVersion.Id)
             .OrderBy(p => p.PlannedStart)
             .ThenBy(p => p.LotId)
-            .ToList();
-
+            .ToListAsync(cancellationToken);
         if (livePlacements.Count == 0)
         {
             return;
         }
 
-        bool hasDueUnstarted = livePlacements.Any(p => p.PlannedStart <= nowMinute && !state.LotProgress.ContainsKey(p.LotId));
+        Dictionary<int, LotProgress> progressByLot = await progressDb.LotProgress
+            .ToDictionaryAsync(lp => lp.LotId, cancellationToken);
+
+        bool anyCandidate = livePlacements.Any(p =>
+            (p.PlannedStart <= nowMinute && !progressByLot.ContainsKey(p.LotId))
+            || (p.PlannedEnd <= nowMinute && progressByLot.TryGetValue(p.LotId, out LotProgress? prog) && prog.ActualEnd is null));
+        if (!anyCandidate)
+        {
+            return;
+        }
+
+        OrdersDbContext ordersDb = services.GetRequiredService<OrdersDbContext>();
+        HashSet<int> activeOrderIds = (await ordersDb.Orders
+            .AsNoTracking()
+            .Where(o => o.CancelledAt == null)
+            .Select(o => o.Id)
+            .ToListAsync(cancellationToken)).ToHashSet();
+        if (activeOrderIds.Count == 0)
+        {
+            return;
+        }
+
+        Dictionary<int, int> opOrderById = await ordersDb.Operations
+            .AsNoTracking()
+            .Where(op => activeOrderIds.Contains(op.OrderId))
+            .ToDictionaryAsync(op => op.Id, op => op.OrderId, cancellationToken);
+
+        Dictionary<int, int> lotOpById = await ordersDb.Lots
+            .AsNoTracking()
+            .Where(l => opOrderById.Keys.Contains(l.OperationId))
+            .ToDictionaryAsync(l => l.Id, l => l.OperationId, cancellationToken);
+
+        List<Placement> activeLivePlacements = [.. livePlacements.Where(p => lotOpById.ContainsKey(p.LotId))];
+        if (activeLivePlacements.Count == 0)
+        {
+            return;
+        }
+
+        bool hasDueUnstarted = activeLivePlacements.Any(p => p.PlannedStart <= nowMinute && !progressByLot.ContainsKey(p.LotId));
         HashSet<int>? conflictedPlacementIds = null;
         Dictionary<int, List<int>>? predOpsBySuccOp = null;
         Dictionary<int, List<int>>? lotIdsByOp = null;
@@ -156,19 +181,20 @@ internal static class DemoSimulation
 
         if (hasDueUnstarted)
         {
-            ScheduleSnapshot liveSnapshot = state.BuildSnapshot(DemoState.LiveVersionId);
+            ScheduleSnapshotLoader snapshotLoader = services.GetRequiredService<ScheduleSnapshotLoader>();
+            ScheduleSnapshot liveSnapshot = await snapshotLoader.ForVersionAsync(liveVersion.Id, cancellationToken);
             conflictedPlacementIds = PlacementRules.FindConflicts(liveSnapshot)
                 .Select(c => c.PlacementId)
                 .ToHashSet();
 
-            predOpsBySuccOp = [];
-            foreach (DemoOperationDependency dep in state.OperationDependencies)
-            {
-                if (!activeOrders.ContainsKey(dep.OrderId))
-                {
-                    continue;
-                }
+            List<OperationDependency> deps = await ordersDb.OperationDependencies
+                .AsNoTracking()
+                .Where(d => activeOrderIds.Contains(d.OrderId))
+                .ToListAsync(cancellationToken);
 
+            predOpsBySuccOp = [];
+            foreach (OperationDependency dep in deps)
+            {
                 if (!predOpsBySuccOp.TryGetValue(dep.SuccessorOperationId, out List<int>? preds))
                 {
                     preds = [];
@@ -179,23 +205,24 @@ internal static class DemoSimulation
             }
 
             lotIdsByOp = [];
-            foreach (DemoLot lot in activeLots.Values)
+            foreach ((int lotId, int opId) in lotOpById)
             {
-                if (!lotIdsByOp.TryGetValue(lot.OperationId, out List<int>? ids))
+                if (!lotIdsByOp.TryGetValue(opId, out List<int>? ids))
                 {
                     ids = [];
-                    lotIdsByOp[lot.OperationId] = ids;
+                    lotIdsByOp[opId] = ids;
                 }
 
-                ids.Add(lot.Id);
+                ids.Add(lotId);
             }
 
-            livePlacedLotIds = livePlacements.Select(p => p.LotId).ToHashSet();
+            livePlacedLotIds = activeLivePlacements.Select(p => p.LotId).ToHashSet();
         }
 
-        foreach (DemoPlacement p in livePlacements)
+        bool changed = false;
+        foreach (Placement p in activeLivePlacements)
         {
-            if (!state.LotProgress.TryGetValue(p.LotId, out DemoLotProgress? progress))
+            if (!progressByLot.TryGetValue(p.LotId, out LotProgress? progress))
             {
                 if (p.PlannedStart > nowMinute)
                 {
@@ -207,29 +234,37 @@ internal static class DemoSimulation
                     continue;
                 }
 
-                if (HasUncompletedPlacedPredecessor(state, activeLots[p.LotId].OperationId, predOpsBySuccOp, lotIdsByOp, livePlacedLotIds))
+                if (HasUncompletedPlacedPredecessor(progressByLot, lotOpById[p.LotId], predOpsBySuccOp, lotIdsByOp, livePlacedLotIds))
                 {
                     continue;
                 }
 
-                progress = new DemoLotProgress
+                progress = new LotProgress
                 {
                     LotId = p.LotId,
                     ActualStart = p.PlannedStart,
                     ActualEnd = null,
                 };
-                state.LotProgress[p.LotId] = progress;
+                progressDb.LotProgress.Add(progress);
+                progressByLot[p.LotId] = progress;
+                changed = true;
             }
 
             if (progress.ActualEnd is null && p.PlannedEnd <= nowMinute && p.PlannedEnd > progress.ActualStart)
             {
                 progress.ActualEnd = p.PlannedEnd;
+                changed = true;
             }
+        }
+
+        if (changed)
+        {
+            await progressDb.SaveChangesAsync(cancellationToken);
         }
     }
 
     private static bool HasUncompletedPlacedPredecessor(
-        DemoState state,
+        Dictionary<int, LotProgress> progressByLot,
         int operationId,
         Dictionary<int, List<int>>? predOpsBySuccOp,
         Dictionary<int, List<int>>? lotIdsByOp,
@@ -259,7 +294,7 @@ internal static class DemoSimulation
                     continue;
                 }
 
-                if (!state.LotProgress.TryGetValue(predLotId, out DemoLotProgress? predProg) || predProg.ActualEnd is null)
+                if (!progressByLot.TryGetValue(predLotId, out LotProgress? predProg) || predProg.ActualEnd is null)
                 {
                     return true;
                 }

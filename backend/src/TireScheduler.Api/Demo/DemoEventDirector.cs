@@ -1,5 +1,10 @@
+using Microsoft.EntityFrameworkCore;
 using TireScheduler.Api.Modules.MasterData;
+using TireScheduler.Api.Modules.MasterData.Machines;
+using TireScheduler.Api.Modules.MasterData.Products;
+using TireScheduler.Api.Modules.MasterData.Routings;
 using TireScheduler.Api.Modules.Orders;
+using TireScheduler.Api.Modules.Progress;
 using TireScheduler.Api.Modules.Scheduling;
 using TireScheduler.Engine;
 using UnavailabilityKind = TireScheduler.Api.Modules.Scheduling.UnavailabilityKind;
@@ -144,9 +149,7 @@ internal sealed class DemoEventDirector
         "Pneumatic valve stick",
     ];
 
-    private readonly int _seed;
-    private Random _rng;
-    private int _rngSteps;
+    private readonly Random _rng;
     private int _nextEventId = 1;
     private int _rushCounter = 1;
     private int _injectedRushCount;
@@ -159,88 +162,42 @@ internal sealed class DemoEventDirector
 
     public DateTimeOffset? NextEventAtVirtualUtc { get; private set; }
 
-    public List<DemoFactoryEvent> Events { get; }
+    public List<DemoFactoryEvent> Events { get; } = [];
 
     public DemoPendingRushOrder? PendingRushOrder { get; private set; }
 
     public DemoPendingConflict? PendingConflict { get; private set; }
 
-    private DemoEventDirector(int seed, Random rng, int rngSteps)
+    private DemoEventDirector(Random rng)
     {
-        _seed = seed;
         _rng = rng;
-        _rngSteps = rngSteps;
-        Events = [];
     }
 
     public static DemoEventDirector Create(int seed = DefaultSeed) =>
-        new(seed, new Random(seed), 0);
-
-    public DemoEventDirector DeepClone()
-    {
-        // Reconstruct an identical PRNG at the exact same step without mutating this instance.
-        Random clonedRng = new(_seed);
-        for (int i = 0; i < _rngSteps; i++)
-        {
-            clonedRng.Next();
-        }
-
-        DemoEventDirector copy = new(_seed, clonedRng, _rngSteps)
-        {
-            _nextEventId = _nextEventId,
-            _rushCounter = _rushCounter,
-            _injectedRushCount = _injectedRushCount,
-            _injectedBreakdownCount = _injectedBreakdownCount,
-            _nextIsRush = _nextIsRush,
-            AutoPilot = AutoPilot,
-            Enabled = Enabled,
-            NextEventAtVirtualUtc = NextEventAtVirtualUtc,
-            PendingRushOrder = PendingRushOrder is null
-                ? null
-                : new DemoPendingRushOrder
-                {
-                    OrderId = PendingRushOrder.OrderId,
-                    OrderNo = PendingRushOrder.OrderNo,
-                    DueDate = PendingRushOrder.DueDate,
-                    CommitAtVirtualUtc = PendingRushOrder.CommitAtVirtualUtc,
-                    CommitAtRealUtc = PendingRushOrder.CommitAtRealUtc,
-                    ProposedLots = [.. PendingRushOrder.ProposedLots],
-                },
-            PendingConflict = PendingConflict is null
-                ? null
-                : new DemoPendingConflict
-                {
-                    UnavailabilityId = PendingConflict.UnavailabilityId,
-                    ResourceId = PendingConflict.ResourceId,
-                    ResourceName = PendingConflict.ResourceName,
-                    Reason = PendingConflict.Reason,
-                    LotIds = [.. PendingConflict.LotIds],
-                    AutoPilotResolving = PendingConflict.AutoPilotResolving,
-                    AutoRescheduleAtVirtualUtc = PendingConflict.AutoRescheduleAtVirtualUtc,
-                    AutoRescheduleAtRealUtc = PendingConflict.AutoRescheduleAtRealUtc,
-                },
-        };
-        copy.Events.AddRange(Events);
-        return copy;
-    }
+        new(new Random(seed));
 
     public DemoEventsResponse ToResponse() => new()
     {
         AutoPilot = AutoPilot,
-        Events = Events.Select(e => e.ToResponse()).ToList(),
+        Events = [.. Events.Select(e => e.ToResponse())],
         PendingRushOrder = PendingRushOrder?.ToResponse(),
         PendingConflict = PendingConflict?.ToResponse(),
     };
 
-    public void Advance(DemoState state, DateTimeOffset virtualNow, DateTimeOffset realNow)
+    public async Task AdvanceAsync(
+        IServiceProvider services,
+        DemoClock clock,
+        DateTimeOffset virtualNow,
+        DateTimeOffset realNow,
+        CancellationToken cancellationToken)
     {
-        DateTimeOffset nowMinute = DemoSchedulingHandler.FloorToMinute(virtualNow);
+        DateTimeOffset nowMinute = DemoPlantTemplate.FloorToMinute(virtualNow);
 
         // 1. Commit any pending rush-order ASAP preview once its preview window expires.
         if (PendingRushOrder is { } pendingRush
             && (realNow >= pendingRush.CommitAtRealUtc || virtualNow >= pendingRush.CommitAtVirtualUtc))
         {
-            CommitPendingRushOrder(state, pendingRush, nowMinute);
+            await CommitPendingRushOrderAsync(services, pendingRush, nowMinute, cancellationToken);
         }
 
         // 2. Complete any pending auto-pilot highlight delay by auto-rescheduling affected lots.
@@ -248,12 +205,12 @@ internal sealed class DemoEventDirector
             && ((pendingConflict.AutoRescheduleAtRealUtc is { } ar && realNow >= ar)
                 || (pendingConflict.AutoRescheduleAtVirtualUtc is { } av && virtualNow >= av)))
         {
-            AutoReschedule(state, nowMinute, resumeClock: true);
+            await AutoRescheduleAsync(services, clock, nowMinute, resumeClock: true, cancellationToken);
         }
 
         // 3. Only schedule or emit new paced events while the director is enabled, the clock is
         //    actively running, and there is no pending rush preview or unresolved conflict prompt.
-        if (!Enabled || !state.Clock.IsRunning)
+        if (!Enabled || !clock.IsRunning)
         {
             return;
         }
@@ -275,99 +232,115 @@ internal sealed class DemoEventDirector
         }
 
         // Pace next event deterministically (45–90 virtual minutes ahead).
-        int intervalMinutes = NextRng(45, 91);
+        int intervalMinutes = _rng.Next(45, 91);
         NextEventAtVirtualUtc = nowMinute.AddMinutes(intervalMinutes);
 
         bool emitted;
         if (_nextIsRush)
         {
-            emitted = TryInjectRushOrder(state, nowMinute, realNow);
+            emitted = await TryInjectRushOrderAsync(services, nowMinute, realNow, cancellationToken);
             if (!emitted)
             {
-                TryTriggerBreakdown(state, nowMinute, realNow);
+                await TryTriggerBreakdownAsync(services, clock, nowMinute, realNow, cancellationToken);
             }
         }
         else
         {
-            emitted = TryTriggerBreakdown(state, nowMinute, realNow);
+            emitted = await TryTriggerBreakdownAsync(services, clock, nowMinute, realNow, cancellationToken);
             if (!emitted)
             {
-                TryInjectRushOrder(state, nowMinute, realNow);
+                await TryInjectRushOrderAsync(services, nowMinute, realNow, cancellationToken);
             }
         }
 
         _nextIsRush = !_nextIsRush;
     }
 
-    public int AutoReschedule(DemoState state, DateTimeOffset virtualNow, bool resumeClock = true)
+    public async Task<int> AutoRescheduleAsync(
+        IServiceProvider services,
+        DemoClock clock,
+        DateTimeOffset virtualNow,
+        bool resumeClock,
+        CancellationToken cancellationToken)
     {
-        DateTimeOffset nowMinute = DemoSchedulingHandler.CeilToMinute(virtualNow);
-        List<int> targetLotIds = CollectTargetConflictLotIds(state);
+        DateTimeOffset nowMinute = DemoPlantTemplate.CeilToMinute(virtualNow);
+        SchedulingDbContext schedDb = services.GetRequiredService<SchedulingDbContext>();
+        OrdersDbContext ordersDb = services.GetRequiredService<OrdersDbContext>();
+        ProgressDbContext progressDb = services.GetRequiredService<ProgressDbContext>();
+        IOrderReader orderReader = services.GetRequiredService<IOrderReader>();
+        ScheduleSnapshotLoader snapshotLoader = services.GetRequiredService<ScheduleSnapshotLoader>();
 
-        Dictionary<int, DemoLot> lotById = state.Lots.ToDictionary(l => l.Id);
-        Dictionary<int, DemoOperation> opById = state.Operations.ToDictionary(o => o.Id);
+        ScheduleVersion liveVersion = await schedDb.ScheduleVersions.AsNoTracking().SingleAsync(v => v.IsLive, cancellationToken);
+        List<int> targetLotIds = await CollectTargetConflictLotIdsAsync(schedDb, snapshotLoader, liveVersion.Id, cancellationToken);
 
-        // Start with the affected unstarted lots, and include any placed unstarted downstream
-        // successors in the same order so R4 does not trap a predecessor behind the breakdown.
-        HashSet<int> affectedSet = ExpandUnstartedSuccessors(state, opById, lotById, targetLotIds);
-        List<DemoLot> orderedLots = affectedSet
+        HashSet<int> startedLotIds = (await progressDb.LotProgress.AsNoTracking().Select(lp => lp.LotId).ToListAsync(cancellationToken)).ToHashSet();
+        Dictionary<int, Lot> lotById = await ordersDb.Lots.AsNoTracking().ToDictionaryAsync(l => l.Id, cancellationToken);
+        Dictionary<int, Operation> opById = await ordersDb.Operations.AsNoTracking().ToDictionaryAsync(o => o.Id, cancellationToken);
+        List<OperationDependency> deps = await ordersDb.OperationDependencies.AsNoTracking().ToListAsync(cancellationToken);
+        List<Placement> livePlacements = await schedDb.Placements.Where(p => p.VersionId == liveVersion.Id).ToListAsync(cancellationToken);
+
+        HashSet<int> affectedSet = ExpandUnstartedSuccessors(livePlacements, deps, startedLotIds, opById, lotById, targetLotIds);
+        List<Lot> orderedLots = [.. affectedSet
             .Select(id => lotById[id])
             .OrderBy(l => opById[l.OperationId].SequenceNo)
             .ThenBy(l => l.LotNo)
-            .ThenBy(l => l.Id)
-            .ToList();
+            .ThenBy(l => l.Id)];
 
-        // Save original placements so we can restore any lot that has no feasible slot.
-        Dictionary<int, DemoPlacement> originalPlacements = state.Placements
-            .Where(p => p.VersionId == DemoState.LiveVersionId && affectedSet.Contains(p.LotId))
-            .ToDictionary(
-                p => p.LotId,
-                p => new DemoPlacement
-                {
-                    Id = p.Id,
-                    VersionId = p.VersionId,
-                    LotId = p.LotId,
-                    ResourceId = p.ResourceId,
-                    PlannedStart = p.PlannedStart,
-                    PlannedEnd = p.PlannedEnd,
-                });
+        Dictionary<int, (int ResourceId, DateTimeOffset Start, DateTimeOffset End)> originalPlacements = [];
+        List<Placement> toRemove = [.. livePlacements.Where(p => affectedSet.Contains(p.LotId))];
+        foreach (Placement p in toRemove)
+        {
+            originalPlacements[p.LotId] = (p.ResourceId, p.PlannedStart, p.PlannedEnd);
+            schedDb.Placements.Remove(p);
+        }
 
-        // Pull affected unstarted lots out before running bounded greedy EarliestSlotSearch in order.
-        state.Placements.RemoveAll(p => p.VersionId == DemoState.LiveVersionId && affectedSet.Contains(p.LotId));
+        if (toRemove.Count > 0)
+        {
+            await schedDb.SaveChangesAsync(cancellationToken);
+        }
 
         int movedCount = 0;
         int? firstMovedLotId = null;
         int? resourceId = PendingConflict?.ResourceId;
         string? resourceName = PendingConflict?.ResourceName;
 
-        foreach (DemoLot lot in orderedLots)
+        foreach (Lot lot in orderedLots)
         {
-            ScheduleSnapshot snapshot = state.BuildSnapshot(DemoState.LiveVersionId);
+            Operation lotOp = opById[lot.OperationId];
+            OrderSchedulingFacts orderFacts = (await orderReader.FindSchedulingFactsAsync(lotOp.OrderId, cancellationToken))!;
+            ScheduleSnapshot snapshot = await snapshotLoader.ForOrderOnResourceTypeAsync(liveVersion.Id, orderFacts, lotOp.ResourceTypeId, cancellationToken);
             EarliestSlotResult result = EarliestSlot.Find(
                 snapshot,
                 new EarliestSlotRequest(lot.Id, ResourceIds: null, nowMinute, TimeSpan.FromDays(SearchHorizonDays)));
 
             if (result.Violations.Count == 0 && result.Slot is { } slot)
             {
-                state.Placements.Add(new DemoPlacement
+                schedDb.Placements.Add(new Placement
                 {
-                    Id = originalPlacements.TryGetValue(lot.Id, out DemoPlacement? orig) ? orig.Id : state.NextPlacementId++,
-                    VersionId = DemoState.LiveVersionId,
+                    VersionId = liveVersion.Id,
                     LotId = lot.Id,
                     ResourceId = slot.ResourceId,
                     PlannedStart = slot.PlannedStart,
                     PlannedEnd = slot.PlannedEnd,
                 });
+                await schedDb.SaveChangesAsync(cancellationToken);
                 movedCount++;
                 firstMovedLotId ??= lot.Id;
             }
-            else if (originalPlacements.TryGetValue(lot.Id, out DemoPlacement? orig))
+            else if (originalPlacements.TryGetValue(lot.Id, out (int ResourceId, DateTimeOffset Start, DateTimeOffset End) orig))
             {
-                // Only restore the original placement if it does not introduce a new R2 overlap or R4 dependency violation.
-                PlacementCheck restoreCheck = PlacementRules.Validate(snapshot, new PlacementRequest(orig.LotId, orig.ResourceId, orig.PlannedStart));
+                PlacementCheck restoreCheck = PlacementRules.Validate(snapshot, new PlacementRequest(lot.Id, orig.ResourceId, orig.Start));
                 if (!restoreCheck.Violations.Any(v => v.Rule is "R2" or "R4"))
                 {
-                    state.Placements.Add(orig);
+                    schedDb.Placements.Add(new Placement
+                    {
+                        VersionId = liveVersion.Id,
+                        LotId = lot.Id,
+                        ResourceId = orig.ResourceId,
+                        PlannedStart = orig.Start,
+                        PlannedEnd = orig.End,
+                    });
+                    await schedDb.SaveChangesAsync(cancellationToken);
                 }
             }
         }
@@ -395,89 +368,99 @@ internal sealed class DemoEventDirector
         PendingConflict = null;
         if (resumeClock)
         {
-            state.Clock.SetEventPaused(false);
+            clock.SetEventPaused(false);
         }
 
         return movedCount;
     }
 
-    public void DismissForManualFix(DemoState state)
+    public void DismissForManualFix(DemoClock clock)
     {
         PendingConflict = null;
-        // Clear the event pause and switch to explicit Paused so the visitor can fix conflicts safely
-        // via drag-and-drop or drawer, then press Play/Fast when ready.
-        state.Clock.SetEventPaused(false);
-        state.Clock.PauseByUser();
+        clock.SetEventPaused(false);
+        clock.PauseByUser();
     }
 
-    public void ClearEventPauseOnAutoPilotToggle(DemoState state, bool autoPilot, DateTimeOffset realNow)
+    public void ClearEventPauseOnAutoPilotToggle(DemoClock clock, bool autoPilot, DateTimeOffset realNow)
     {
         AutoPilot = autoPilot;
         if (autoPilot && PendingConflict is { AutoPilotResolving: false } pending)
         {
             pending.AutoPilotResolving = true;
             pending.AutoRescheduleAtRealUtc = realNow.ToUniversalTime() + AutoPilotRealDelay;
-            pending.AutoRescheduleAtVirtualUtc = DemoSchedulingHandler.FloorToMinute(state.Clock.AnchorVirtualUtc) + AutoPilotVirtualDelay;
-            state.Clock.SetEventPaused(false);
+            pending.AutoRescheduleAtVirtualUtc = DemoPlantTemplate.FloorToMinute(clock.AnchorVirtualUtc) + AutoPilotVirtualDelay;
+            clock.SetEventPaused(false);
         }
     }
 
-    public void ReconcileConflicts(DemoState state)
+    public async Task ReconcileConflictsAsync(IServiceProvider services, DemoClock clock, CancellationToken cancellationToken)
     {
         if (PendingConflict is null)
         {
             return;
         }
 
-        ScheduleSnapshot liveSnapshot = state.BuildSnapshot(DemoState.LiveVersionId);
+        SchedulingDbContext schedDb = services.GetRequiredService<SchedulingDbContext>();
+        ProgressDbContext progressDb = services.GetRequiredService<ProgressDbContext>();
+        ScheduleSnapshotLoader snapshotLoader = services.GetRequiredService<ScheduleSnapshotLoader>();
+
+        ScheduleVersion liveVersion = await schedDb.ScheduleVersions.AsNoTracking().SingleAsync(v => v.IsLive, cancellationToken);
+        ScheduleSnapshot liveSnapshot = await snapshotLoader.ForVersionAsync(liveVersion.Id, cancellationToken);
         HashSet<int> r3LotIds = PlacementRules.FindConflicts(liveSnapshot)
             .Where(c => c.Violations.Any(v => v.Rule == "R3"))
             .Select(c => c.LotId)
             .ToHashSet();
 
-        PendingConflict.LotIds.RemoveAll(lotId => !r3LotIds.Contains(lotId) || state.LotProgress.ContainsKey(lotId));
+        HashSet<int> startedLotIds = (await progressDb.LotProgress.AsNoTracking().Select(lp => lp.LotId).ToListAsync(cancellationToken)).ToHashSet();
+        PendingConflict.LotIds.RemoveAll(lotId => !r3LotIds.Contains(lotId) || startedLotIds.Contains(lotId));
         if (PendingConflict.LotIds.Count == 0)
         {
             PendingConflict = null;
-            state.Clock.SetEventPaused(false);
+            clock.SetEventPaused(false);
         }
     }
 
-    private int NextRng(int maxValue)
-    {
-        _rngSteps++;
-        return _rng.Next(maxValue);
-    }
-
-    private int NextRng(int minValue, int maxValue)
-    {
-        _rngSteps++;
-        return _rng.Next(minValue, maxValue);
-    }
-
-    private bool TryInjectRushOrder(DemoState state, DateTimeOffset nowMinute, DateTimeOffset realNow)
+    private async Task<bool> TryInjectRushOrderAsync(
+        IServiceProvider services,
+        DateTimeOffset nowMinute,
+        DateTimeOffset realNow,
+        CancellationToken cancellationToken)
     {
         if (_injectedRushCount >= MaxInjectedRushOrders)
         {
             return false;
         }
 
-        List<DemoProduct> routedProducts = state.Products
-            .Where(p => state.Routings.TryGetValue(p.Id, out DemoRouting? r) && r.Stages.Count > 0)
-            .ToList();
+        MasterDataDbContext masterDb = services.GetRequiredService<MasterDataDbContext>();
+        OrdersDbContext ordersDb = services.GetRequiredService<OrdersDbContext>();
+        SchedulingDbContext schedDb = services.GetRequiredService<SchedulingDbContext>();
+        IMasterDataReader masterReader = services.GetRequiredService<IMasterDataReader>();
+        ScheduleSnapshotLoader snapshotLoader = services.GetRequiredService<ScheduleSnapshotLoader>();
+
+        List<RoutingStage> allStages = await masterDb.RoutingStages.AsNoTracking().OrderBy(s => s.SequenceNo).ToListAsync(cancellationToken);
+        HashSet<int> routedProductIds = allStages.Select(s => s.ProductId).ToHashSet();
+        List<Product> routedProducts = await masterDb.Products
+            .AsNoTracking()
+            .Where(p => routedProductIds.Contains(p.Id))
+            .OrderBy(p => p.Id)
+            .ToListAsync(cancellationToken);
         if (routedProducts.Count == 0)
         {
             return false;
         }
 
-        DemoProduct product = routedProducts[NextRng(routedProducts.Count)];
-        DemoRouting routing = state.Routings[product.Id];
-        string customer = RushCustomers[NextRng(RushCustomers.Length)];
-        int quantity = NextRng(2, 5) * 40; // 80, 120, or 160 tires
+        Product product = routedProducts[_rng.Next(routedProducts.Count)];
+        List<RoutingStage> productStages = [.. allStages.Where(s => s.ProductId == product.Id).OrderBy(s => s.SequenceNo)];
+        List<RoutingDependency> productDeps = await masterDb.RoutingDependencies
+            .AsNoTracking()
+            .Where(d => d.ProductId == product.Id)
+            .ToListAsync(cancellationToken);
 
-        // Validate 64-bit lot durations before mutating sandbox state.
-        List<(DemoRoutingStage Stage, int DurationMinutes)> validatedStages = [];
-        foreach (DemoRoutingStage stage in routing.Stages.OrderBy(s => s.SequenceNo))
+        string customer = RushCustomers[_rng.Next(RushCustomers.Length)];
+        int quantity = _rng.Next(2, 5) * 40; // 80, 120, or 160 tires
+
+        List<(RoutingStage Stage, int DurationMinutes)> validatedStages = [];
+        foreach (RoutingStage stage in productStages)
         {
             long duration = LotDuration.Minutes(stage.SetupMinutes, stage.CycleMinutes, stage.UnitsPerCycle, quantity);
             if (duration is <= 0 or > 525_600)
@@ -488,19 +471,19 @@ internal sealed class DemoEventDirector
             validatedStages.Add((stage, (int)duration));
         }
 
+        HashSet<string> existingOrderNos = (await ordersDb.Orders.AsNoTracking().Select(o => o.OrderNo).ToListAsync(cancellationToken))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         string orderNo = $"RUSH-{_rushCounter++:000}";
-        while (state.Orders.Any(o => string.Equals(o.OrderNo, orderNo, StringComparison.OrdinalIgnoreCase)))
+        while (existingOrderNos.Contains(orderNo))
         {
             orderNo = $"RUSH-{_rushCounter++:000}";
         }
 
-        TimeZoneInfo tz = TimeZoneInfo.FindSystemTimeZoneById(state.Calendar.TimeZone);
-        DateOnly todayLocal = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(nowMinute, tz).DateTime);
-        DateOnly dueDate = todayLocal.AddDays(NextRng(1, 3));
+        DateOnly todayLocal = PlantTime.DateOf(nowMinute, masterReader.PlantTimeZoneId);
+        DateOnly dueDate = todayLocal.AddDays(_rng.Next(1, 3));
 
-        DemoOrder order = new()
+        Order order = new()
         {
-            Id = state.NextOrderId++,
             OrderNo = orderNo,
             CustomerName = customer,
             ProductId = product.Id,
@@ -509,17 +492,15 @@ internal sealed class DemoEventDirector
             Priority = OrderPriority.High,
             CreatedAt = nowMinute,
         };
-        state.Orders.Add(order);
+        ordersDb.Orders.Add(order);
+        await ordersDb.SaveChangesAsync(cancellationToken);
         _injectedRushCount++;
 
-        Dictionary<int, int> opIdBySeq = [];
-        List<int> lotIds = [];
-        foreach ((DemoRoutingStage stage, int durationMinutes) in validatedStages)
+        Dictionary<int, Operation> opByStageId = [];
+        foreach ((RoutingStage stage, int _) in validatedStages)
         {
-            int opId = state.NextOperationId++;
-            DemoOperation op = new()
+            Operation op = new()
             {
-                Id = opId,
                 OrderId = order.Id,
                 SequenceNo = stage.SequenceNo,
                 ResourceTypeId = stage.ResourceTypeId,
@@ -528,50 +509,66 @@ internal sealed class DemoEventDirector
                 CycleMinutes = stage.CycleMinutes,
                 UnitsPerCycle = stage.UnitsPerCycle,
             };
-            state.Operations.Add(op);
-            opIdBySeq[stage.SequenceNo] = opId;
+            ordersDb.Operations.Add(op);
+            opByStageId[stage.Id] = op;
+        }
 
-            int lotId = state.NextLotId++;
-            state.Lots.Add(new DemoLot
+        await ordersDb.SaveChangesAsync(cancellationToken);
+
+        List<Lot> createdLots = [];
+        foreach ((RoutingStage stage, int durationMinutes) in validatedStages)
+        {
+            Lot lot = new()
             {
-                Id = lotId,
-                OperationId = opId,
+                OperationId = opByStageId[stage.Id].Id,
                 LotNo = 1,
                 Quantity = quantity,
                 DurationMinutes = durationMinutes,
-            });
-            lotIds.Add(lotId);
+            };
+            ordersDb.Lots.Add(lot);
+            createdLots.Add(lot);
         }
 
-        foreach (DemoRoutingDependency dep in routing.Dependencies)
+        foreach (RoutingDependency dep in productDeps)
         {
-            if (opIdBySeq.TryGetValue(dep.PredecessorSequenceNo, out int predOpId)
-                && opIdBySeq.TryGetValue(dep.SuccessorSequenceNo, out int succOpId))
+            if (opByStageId.TryGetValue(dep.PredecessorStageId, out Operation? predOp)
+                && opByStageId.TryGetValue(dep.SuccessorStageId, out Operation? succOp))
             {
-                state.OperationDependencies.Add(new DemoOperationDependency(order.Id, predOpId, succOpId, dep.MinLagMinutes));
+                ordersDb.OperationDependencies.Add(new OperationDependency
+                {
+                    OrderId = order.Id,
+                    PredecessorOperationId = predOp.Id,
+                    SuccessorOperationId = succOp.Id,
+                    MinLagMinutes = dep.MinLagMinutes,
+                });
             }
         }
 
-        // Compute ASAP proposal preview for the rush order so the timeline can show it before committing.
-        ScheduleSnapshot snapshot = state.BuildSnapshot(DemoState.LiveVersionId);
+        await ordersDb.SaveChangesAsync(cancellationToken);
+
+        List<int> lotIds = [.. createdLots.Select(l => l.Id)];
+        IOrderReader orderReader = services.GetRequiredService<IOrderReader>();
+        ScheduleVersion liveVersion = await schedDb.ScheduleVersions.AsNoTracking().SingleAsync(v => v.IsLive, cancellationToken);
+        OrderSchedulingFacts orderFacts = (await orderReader.FindSchedulingFactsAsync(order.Id, cancellationToken))!;
+        ScheduleSnapshot snapshot = await snapshotLoader.ForOrderAsync(liveVersion.Id, orderFacts, cancellationToken);
         OrderProposal proposal = ScheduleOrderAsap.Propose(
             snapshot,
             new OrderProposalRequest(lotIds, nowMinute, TimeSpan.FromDays(SearchHorizonDays)));
 
-        Dictionary<int, DemoResource> resById = state.Resources.ToDictionary(r => r.Id);
-        Dictionary<int, DemoResourceType> typeById = state.ResourceTypes.ToDictionary(t => t.Id);
-        Dictionary<int, DemoOperation> opById = state.Operations.Where(o => o.OrderId == order.Id).ToDictionary(o => o.Id);
-        Dictionary<int, DemoLot> lotById = state.Lots.Where(l => opById.ContainsKey(l.OperationId)).ToDictionary(l => l.Id);
-
         List<ProposalLotResponse> proposedLots = [];
         if (proposal.Violations.Count == 0 && proposal.LotWithoutSlot is null)
         {
+            Dictionary<int, Resource> resById = await masterDb.Resources.AsNoTracking().ToDictionaryAsync(r => r.Id, cancellationToken);
+            Dictionary<int, ResourceType> typeById = await masterDb.ResourceTypes.AsNoTracking().ToDictionaryAsync(t => t.Id, cancellationToken);
+            Dictionary<int, Operation> opById = opByStageId.Values.ToDictionary(o => o.Id);
+            Dictionary<int, Lot> lotById = createdLots.ToDictionary(l => l.Id);
+
             foreach (ProposedPlacement p in proposal.Placements)
             {
-                DemoLot lot = lotById[p.LotId];
-                DemoOperation op = opById[lot.OperationId];
-                DemoResource res = resById[p.ResourceId];
-                DemoResourceType rt = typeById[op.ResourceTypeId];
+                Lot lot = lotById[p.LotId];
+                Operation op = opById[lot.OperationId];
+                Resource res = resById[p.ResourceId];
+                ResourceType rt = typeById[op.ResourceTypeId];
                 proposedLots.Add(new ProposalLotResponse
                 {
                     LotId = lot.Id,
@@ -616,35 +613,59 @@ internal sealed class DemoEventDirector
         return true;
     }
 
-    private void CommitPendingRushOrder(DemoState state, DemoPendingRushOrder pending, DateTimeOffset nowMinute)
+    private async Task CommitPendingRushOrderAsync(
+        IServiceProvider services,
+        DemoPendingRushOrder pending,
+        DateTimeOffset nowMinute,
+        CancellationToken cancellationToken)
     {
         PendingRushOrder = null;
-        DemoOrder? order = state.Orders.FirstOrDefault(o => o.Id == pending.OrderId && o.DeletedAt is null && o.CancelledAt is null);
+        OrdersDbContext ordersDb = services.GetRequiredService<OrdersDbContext>();
+        SchedulingDbContext schedDb = services.GetRequiredService<SchedulingDbContext>();
+        ProgressDbContext progressDb = services.GetRequiredService<ProgressDbContext>();
+        ScheduleSnapshotLoader snapshotLoader = services.GetRequiredService<ScheduleSnapshotLoader>();
+
+        Order? order = await ordersDb.Orders
+            .AsNoTracking()
+            .FirstOrDefaultAsync(o => o.Id == pending.OrderId && o.CancelledAt == null, cancellationToken);
         if (order is null)
         {
             return;
         }
 
-        Dictionary<int, DemoOperation> opById = state.Operations.Where(o => o.OrderId == order.Id).ToDictionary(o => o.Id);
-        List<int> unplacedLotIds = state.Lots
-            .Where(l => opById.ContainsKey(l.OperationId)
-                && !state.LotProgress.ContainsKey(l.Id)
-                && !state.Placements.Any(p => p.VersionId == DemoState.LiveVersionId && p.LotId == l.Id))
-            .OrderBy(l => opById[l.OperationId].SequenceNo)
-            .ThenBy(l => l.LotNo)
-            .Select(l => l.Id)
-            .ToList();
+        ScheduleVersion liveVersion = await schedDb.ScheduleVersions.AsNoTracking().SingleAsync(v => v.IsLive, cancellationToken);
+        Dictionary<int, int> opSeqById = await ordersDb.Operations
+            .AsNoTracking()
+            .Where(o => o.OrderId == order.Id)
+            .ToDictionaryAsync(o => o.Id, o => o.SequenceNo, cancellationToken);
+        List<Lot> orderLots = await ordersDb.Lots
+            .AsNoTracking()
+            .Where(l => opSeqById.Keys.Contains(l.OperationId))
+            .ToListAsync(cancellationToken);
 
+        HashSet<int> startedLotIds = (await progressDb.LotProgress.AsNoTracking().Select(lp => lp.LotId).ToListAsync(cancellationToken)).ToHashSet();
+        HashSet<int> placedLotIds = (await schedDb.Placements
+            .AsNoTracking()
+            .Where(p => p.VersionId == liveVersion.Id)
+            .Select(p => p.LotId)
+            .ToListAsync(cancellationToken)).ToHashSet();
+
+        List<int> unplacedLotIds = [.. orderLots
+            .Where(l => !startedLotIds.Contains(l.Id) && !placedLotIds.Contains(l.Id))
+            .OrderBy(l => opSeqById[l.OperationId])
+            .ThenBy(l => l.LotNo)
+            .Select(l => l.Id)];
         if (unplacedLotIds.Count == 0)
         {
             return;
         }
 
-        ScheduleSnapshot snapshot = state.BuildSnapshot(DemoState.LiveVersionId);
+        IOrderReader orderReader = services.GetRequiredService<IOrderReader>();
+        OrderSchedulingFacts orderFacts = (await orderReader.FindSchedulingFactsAsync(order.Id, cancellationToken))!;
+        ScheduleSnapshot snapshot = await snapshotLoader.ForOrderAsync(liveVersion.Id, orderFacts, cancellationToken);
         OrderProposal proposal = ScheduleOrderAsap.Propose(
             snapshot,
             new OrderProposalRequest(unplacedLotIds, nowMinute, TimeSpan.FromDays(SearchHorizonDays)));
-
         if (proposal.Violations.Count > 0 || proposal.LotWithoutSlot is not null)
         {
             return;
@@ -652,16 +673,17 @@ internal sealed class DemoEventDirector
 
         foreach (ProposedPlacement p in proposal.Placements)
         {
-            state.Placements.Add(new DemoPlacement
+            schedDb.Placements.Add(new Placement
             {
-                Id = state.NextPlacementId++,
-                VersionId = DemoState.LiveVersionId,
+                VersionId = liveVersion.Id,
                 LotId = p.LotId,
                 ResourceId = p.ResourceId,
                 PlannedStart = p.PlannedStart,
                 PlannedEnd = p.PlannedEnd,
             });
         }
+
+        await schedDb.SaveChangesAsync(cancellationToken);
 
         AddEvent(new DemoFactoryEvent
         {
@@ -676,50 +698,56 @@ internal sealed class DemoEventDirector
         });
     }
 
-    private bool TryTriggerBreakdown(DemoState state, DateTimeOffset nowMinute, DateTimeOffset realNow)
+    private async Task<bool> TryTriggerBreakdownAsync(
+        IServiceProvider services,
+        DemoClock clock,
+        DateTimeOffset nowMinute,
+        DateTimeOffset realNow,
+        CancellationToken cancellationToken)
     {
-        // Prefer an active machine that has upcoming unstarted live placements so the breakdown
-        // visibly introduces an R3 conflict on the timeline.
-        HashSet<int> activeResourceIds = state.Resources.Where(r => r.IsActive).Select(r => r.Id).ToHashSet();
-        List<int> candidatesWithUpcoming = state.Placements
-            .Where(p => p.VersionId == DemoState.LiveVersionId
-                && activeResourceIds.Contains(p.ResourceId)
-                && !state.LotProgress.ContainsKey(p.LotId)
-                && p.PlannedEnd > nowMinute)
-            .OrderBy(p => p.PlannedStart)
-            .Select(p => p.ResourceId)
-            .Distinct()
-            .ToList();
-
-        if (_injectedBreakdownCount >= MaxInjectedBreakdowns || candidatesWithUpcoming.Count == 0)
+        if (_injectedBreakdownCount >= MaxInjectedBreakdowns)
         {
             return false;
         }
 
-        int resourceId = candidatesWithUpcoming[NextRng(candidatesWithUpcoming.Count)];
-        DemoResource resource = state.Resources.First(r => r.Id == resourceId);
+        MasterDataDbContext masterDb = services.GetRequiredService<MasterDataDbContext>();
+        SchedulingDbContext schedDb = services.GetRequiredService<SchedulingDbContext>();
+        ProgressDbContext progressDb = services.GetRequiredService<ProgressDbContext>();
+        ScheduleSnapshotLoader snapshotLoader = services.GetRequiredService<ScheduleSnapshotLoader>();
 
-        // Find the soonest upcoming unstarted placement on this machine to ensure the breakdown overlaps it.
-        DemoPlacement? targetPlacement = state.Placements
-            .Where(p => p.VersionId == DemoState.LiveVersionId
-                && p.ResourceId == resourceId
-                && !state.LotProgress.ContainsKey(p.LotId)
-                && p.PlannedEnd > nowMinute)
+        ScheduleVersion liveVersion = await schedDb.ScheduleVersions.AsNoTracking().SingleAsync(v => v.IsLive, cancellationToken);
+        List<Resource> activeResources = await masterDb.Resources.AsNoTracking().Where(r => r.IsActive).ToListAsync(cancellationToken);
+        Dictionary<int, Resource> activeById = activeResources.ToDictionary(r => r.Id);
+        HashSet<int> startedLotIds = (await progressDb.LotProgress.AsNoTracking().Select(lp => lp.LotId).ToListAsync(cancellationToken)).ToHashSet();
+
+        List<Placement> livePlacements = await schedDb.Placements
+            .AsNoTracking()
+            .Where(p => p.VersionId == liveVersion.Id && p.PlannedEnd > nowMinute)
             .OrderBy(p => p.PlannedStart)
-            .FirstOrDefault();
+            .ToListAsync(cancellationToken);
 
-        int durationMinutes = NextRng(2, 5) * 60; // 2–4 hours
-        bool hasStartedLotNow = state.Placements.Any(p =>
-            p.VersionId == DemoState.LiveVersionId
-            && p.ResourceId == resourceId
-            && state.LotProgress.ContainsKey(p.LotId)
-            && p.PlannedEnd > nowMinute);
+        List<int> candidatesWithUpcoming = [.. livePlacements
+            .Where(p => activeById.ContainsKey(p.ResourceId) && !startedLotIds.Contains(p.LotId))
+            .Select(p => p.ResourceId)
+            .Distinct()];
+        if (candidatesWithUpcoming.Count == 0)
+        {
+            return false;
+        }
+
+        int resourceId = candidatesWithUpcoming[_rng.Next(candidatesWithUpcoming.Count)];
+        Resource resource = activeById[resourceId];
+
+        Placement? targetPlacement = livePlacements
+            .FirstOrDefault(p => p.ResourceId == resourceId && !startedLotIds.Contains(p.LotId));
+
+        int durationMinutes = _rng.Next(2, 5) * 60; // 2–4 hours
+        bool hasStartedLotNow = livePlacements.Any(p => p.ResourceId == resourceId && startedLotIds.Contains(p.LotId));
 
         DateTimeOffset start;
         DateTimeOffset end;
         if (!hasStartedLotNow && targetPlacement is not null && targetPlacement.PlannedStart > nowMinute && targetPlacement.PlannedStart <= nowMinute.AddHours(6))
         {
-            // Start immediately when no started lot is running on this machine so status flips to Down right away.
             start = nowMinute;
             DateTimeOffset minOverlapEnd = targetPlacement.PlannedStart.AddMinutes(60);
             DateTimeOffset baseEnd = nowMinute.AddMinutes(durationMinutes);
@@ -733,34 +761,32 @@ internal sealed class DemoEventDirector
             end = start.AddMinutes(durationMinutes);
         }
 
-        string reason = BreakdownReasons[NextRng(BreakdownReasons.Length)];
+        string reason = BreakdownReasons[_rng.Next(BreakdownReasons.Length)];
         _injectedBreakdownCount++;
 
-        DemoUnavailability breakdown = new()
+        Unavailability breakdown = new()
         {
-            Id = state.NextUnavailabilityId++,
             ResourceId = resourceId,
             Kind = UnavailabilityKind.Breakdown,
-            Start = start,
-            End = end,
+            StartsAt = start,
+            EndsAt = end,
             Reason = reason,
         };
-        state.Unavailabilities.Add(breakdown);
+        schedDb.Unavailabilities.Add(breakdown);
+        await schedDb.SaveChangesAsync(cancellationToken);
 
-        ScheduleSnapshot liveSnapshot = state.BuildSnapshot(DemoState.LiveVersionId);
-        List<PlacementConflict> conflicts = PlacementRules.FindConflicts(liveSnapshot)
+        ScheduleSnapshot liveSnapshot = await snapshotLoader.ForVersionAsync(liveVersion.Id, cancellationToken);
+        HashSet<int> conflictedPlacementIds = PlacementRules.FindConflicts(liveSnapshot)
             .Where(c => c.Violations.Any(v => v.Rule == "R3"))
-            .ToList();
+            .Select(c => c.PlacementId)
+            .ToHashSet();
 
-        HashSet<int> conflictedPlacementIds = conflicts.Select(c => c.PlacementId).ToHashSet();
-        List<int> affectedUnstartedLotIds = state.Placements
-            .Where(p => p.VersionId == DemoState.LiveVersionId
-                && p.ResourceId == resourceId
+        List<int> affectedUnstartedLotIds = [.. livePlacements
+            .Where(p => p.ResourceId == resourceId
                 && conflictedPlacementIds.Contains(p.Id)
-                && !state.LotProgress.ContainsKey(p.LotId))
+                && !startedLotIds.Contains(p.LotId))
             .OrderBy(p => p.PlannedStart)
-            .Select(p => p.LotId)
-            .ToList();
+            .Select(p => p.LotId)];
 
         if (affectedUnstartedLotIds.Count > 0)
         {
@@ -779,7 +805,7 @@ internal sealed class DemoEventDirector
 
             if (!autoPilotResolving)
             {
-                state.Clock.SetEventPaused(true);
+                clock.SetEventPaused(true);
             }
         }
 
@@ -801,31 +827,38 @@ internal sealed class DemoEventDirector
         return true;
     }
 
-    private List<int> CollectTargetConflictLotIds(DemoState state)
+    private async Task<List<int>> CollectTargetConflictLotIdsAsync(
+        SchedulingDbContext schedDb,
+        ScheduleSnapshotLoader snapshotLoader,
+        int liveVersionId,
+        CancellationToken cancellationToken)
     {
-        ScheduleSnapshot liveSnapshot = state.BuildSnapshot(DemoState.LiveVersionId);
+        ScheduleSnapshot liveSnapshot = await snapshotLoader.ForVersionAsync(liveVersionId, cancellationToken);
         HashSet<int> r3PlacementIds = PlacementRules.FindConflicts(liveSnapshot)
             .Where(c => c.Violations.Any(v => v.Rule == "R3"))
             .Select(c => c.PlacementId)
             .ToHashSet();
 
-        HashSet<int> currentlyConflictedLotIds = state.Placements
-            .Where(p => p.VersionId == DemoState.LiveVersionId && r3PlacementIds.Contains(p.Id))
+        HashSet<int> currentlyConflictedLotIds = (await schedDb.Placements
+            .AsNoTracking()
+            .Where(p => p.VersionId == liveVersionId && r3PlacementIds.Contains(p.Id))
             .Select(p => p.LotId)
-            .ToHashSet();
+            .ToListAsync(cancellationToken)).ToHashSet();
 
         if (PendingConflict is { LotIds.Count: > 0 } pending)
         {
-            return pending.LotIds.Where(currentlyConflictedLotIds.Contains).Distinct().ToList();
+            return [.. pending.LotIds.Where(currentlyConflictedLotIds.Contains).Distinct()];
         }
 
         return [.. currentlyConflictedLotIds];
     }
 
     private static HashSet<int> ExpandUnstartedSuccessors(
-        DemoState state,
-        Dictionary<int, DemoOperation> opById,
-        Dictionary<int, DemoLot> lotById,
+        List<Placement> livePlacements,
+        List<OperationDependency> deps,
+        HashSet<int> startedLotIds,
+        Dictionary<int, Operation> opById,
+        Dictionary<int, Lot> lotById,
         List<int> seedLotIds)
     {
         HashSet<int> affected = [];
@@ -833,14 +866,14 @@ internal sealed class DemoEventDirector
 
         foreach (int lotId in seedLotIds)
         {
-            if (lotById.ContainsKey(lotId) && !state.LotProgress.ContainsKey(lotId) && affected.Add(lotId))
+            if (lotById.ContainsKey(lotId) && !startedLotIds.Contains(lotId) && affected.Add(lotId))
             {
                 queue.Enqueue(lotId);
             }
         }
 
         Dictionary<int, List<int>> succOpsByPredOp = [];
-        foreach (DemoOperationDependency dep in state.OperationDependencies)
+        foreach (OperationDependency dep in deps)
         {
             if (!succOpsByPredOp.TryGetValue(dep.PredecessorOperationId, out List<int>? list))
             {
@@ -852,7 +885,7 @@ internal sealed class DemoEventDirector
         }
 
         Dictionary<int, List<int>> lotIdsByOp = [];
-        foreach (DemoLot lot in lotById.Values)
+        foreach (Lot lot in lotById.Values)
         {
             if (!lotIdsByOp.TryGetValue(lot.OperationId, out List<int>? list))
             {
@@ -863,15 +896,12 @@ internal sealed class DemoEventDirector
             list.Add(lot.Id);
         }
 
-        HashSet<int> placedLiveLotIds = state.Placements
-            .Where(p => p.VersionId == DemoState.LiveVersionId)
-            .Select(p => p.LotId)
-            .ToHashSet();
+        HashSet<int> placedLiveLotIds = livePlacements.Select(p => p.LotId).ToHashSet();
 
         while (queue.Count > 0)
         {
             int currentLotId = queue.Dequeue();
-            DemoLot currentLot = lotById[currentLotId];
+            Lot currentLot = lotById[currentLotId];
             if (!succOpsByPredOp.TryGetValue(currentLot.OperationId, out List<int>? succOps))
             {
                 continue;
@@ -887,7 +917,7 @@ internal sealed class DemoEventDirector
                 foreach (int succLotId in succLots)
                 {
                     if (placedLiveLotIds.Contains(succLotId)
-                        && !state.LotProgress.ContainsKey(succLotId)
+                        && !startedLotIds.Contains(succLotId)
                         && affected.Add(succLotId))
                     {
                         queue.Enqueue(succLotId);

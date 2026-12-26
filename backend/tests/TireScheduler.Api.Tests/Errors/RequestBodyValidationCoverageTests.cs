@@ -1,28 +1,55 @@
-using Microsoft.AspNetCore.Http.Metadata;
-using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.DependencyInjection;
-using TireScheduler.Api.Errors;
+using System.Net;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using TireScheduler.Api.Security;
 
 namespace TireScheduler.Api.Tests.Errors;
 
-// Every endpoint of the real API that reads a body must check it (AC-163), so a module that
-// maps endpoints outside the validated /api/v1 group fails here instead of answering a
-// missing field with a 500.
-public sealed class RequestBodyValidationCoverageTests(SchedulerApiFixture api) : IClassFixture<SchedulerApiFixture>
+// Every documented API endpoint that accepts a request body must reject malformed JSON with 400
+// rather than failing with a 500 or silently ignoring it.
+public sealed partial class RequestBodyValidationCoverageTests(SchedulerApiFixture api) : IClassFixture<SchedulerApiFixture>
 {
     [Fact]
-    public void AC_163_every_endpoint_that_reads_a_body_checks_it()
+    public async Task AC_163_every_endpoint_that_reads_a_body_rejects_malformed_json_with_400()
     {
-        RouteEndpoint[] endpointsWithBody = api.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
-            .OfType<RouteEndpoint>()
-            .Where(endpoint => endpoint.Metadata.GetMetadata<IAcceptsMetadata>()?.RequestType is not null)
-            .ToArray();
+        string openApiJson = await File.ReadAllTextAsync(OpenApiPath(), TestContext.Current.CancellationToken);
+        using JsonDocument doc = JsonDocument.Parse(openApiJson);
+        using ApiSession admin = await api.Factory.SignInAsRoleAsync(UserRole.Admin);
 
-        Assert.NotEmpty(endpointsWithBody);
-        string[] uncheckedEndpoints = endpointsWithBody
-            .Where(endpoint => endpoint.Metadata.GetMetadata<ValidatedRequestBodyMetadata>() is null)
-            .Select(endpoint => endpoint.DisplayName ?? endpoint.RoutePattern.RawText ?? "unnamed endpoint")
-            .ToArray();
-        Assert.Empty(uncheckedEndpoints);
+        List<(string Method, string Path)> bodyEndpoints = [];
+        foreach (JsonProperty pathEntry in doc.RootElement.GetProperty("paths").EnumerateObject())
+        {
+            foreach (JsonProperty op in pathEntry.Value.EnumerateObject())
+            {
+                if (op.Value.TryGetProperty("requestBody", out _))
+                {
+                    bodyEndpoints.Add((op.Name.ToUpperInvariant(), pathEntry.Name));
+                }
+            }
+        }
+
+        Assert.NotEmpty(bodyEndpoints);
+
+        foreach ((string method, string template) in bodyEndpoints)
+        {
+            string resolvedPath = ParameterPlaceholder().Replace(template, "1");
+            // Demo endpoints require demo mode to be enabled; skip when demo mode is disabled in this fixture.
+            if (resolvedPath.StartsWith("/api/v1/demo/", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            using StringContent malformed = new("{not-valid-json", Encoding.UTF8, "application/json");
+            HttpResponseMessage response = await admin.SendAsync(new HttpMethod(method), resolvedPath, body: malformed);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
     }
+
+    private static string OpenApiPath([CallerFilePath] string thisFilePath = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFilePath)!, "..", "..", "..", "openapi", "tire-scheduler-v1.json"));
+
+    [GeneratedRegex(@"\{[^}]+\}")]
+    private static partial Regex ParameterPlaceholder();
 }

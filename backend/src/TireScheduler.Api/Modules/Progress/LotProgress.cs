@@ -1,7 +1,7 @@
 namespace TireScheduler.Api.Modules.Progress;
 
 // What the planner recorded of one lot. Actuals are facts, so they belong to no
-// schedule version (domain-model.md section 2).
+// schedule version.
 internal sealed class LotProgress
 {
     // An Orders lot. No foreign key: modules do not reach into each other's schemas.

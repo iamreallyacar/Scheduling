@@ -1,6 +1,6 @@
 namespace TireScheduler.Engine;
 
-// The working time of one calendar as UTC periods (R6, domain-model.md section 4). Shifts are
+// The working time of one calendar as UTC periods (R6). Shifts are
 // plant-local, so on a DST day a period is an hour shorter or longer in elapsed time.
 internal sealed class WorkingTime
 {

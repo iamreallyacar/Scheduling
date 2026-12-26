@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using TireScheduler.Api.Database;
 using TireScheduler.Api.Errors;
 using TireScheduler.Api.Modules.MasterData;
 using TireScheduler.Api.Modules.Orders;
@@ -13,7 +14,7 @@ internal sealed class EarliestSlotSearch(
     ScheduleSnapshotLoader snapshots,
     IOrderReader orders,
     IOptions<SchedulingOptions> options,
-    TimeProvider clock)
+    RequestTimeProvider clock)
 {
     public async Task<EarliestSlotResponse> FindAsync(string versionPath, int lotId, int? resourceId, DateTimeOffset? notBefore, CancellationToken cancellationToken)
     {

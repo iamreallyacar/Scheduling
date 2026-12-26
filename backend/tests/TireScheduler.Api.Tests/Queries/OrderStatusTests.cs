@@ -7,7 +7,7 @@ using static TireScheduler.Api.Tests.TestData.PlantTime;
 
 namespace TireScheduler.Api.Tests.Queries;
 
-// F-ORD-2 through the order reads of Queries (DEC-29), on a fixed clock in the plant time zone
+// through the order reads of Queries, on a fixed clock in the plant time zone
 // Europe/Berlin, for orders without placements; Scheduled and the late flag from a planned end are
 // in Scheduling/PlacementTests.cs, and In Progress and Completed in Progress/LotProgressTests.cs.
 public sealed class OrderStatusTests : IAsyncDisposable

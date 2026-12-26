@@ -5,7 +5,7 @@ using TireScheduler.Engine;
 
 namespace TireScheduler.Api.Queries.Orders;
 
-// The late flag of domain-model.md section 6 for one version, from the engine, for
+// The late flag for one version, from the engine, for
 // every read that shows it.
 internal static class OrderLateRules
 {

@@ -2,7 +2,7 @@ using TireScheduler.Api.Modules.Scheduling;
 
 namespace TireScheduler.Api.Queries.Machines;
 
-// The resource display status table of domain-model.md section 6, first matching row wins.
+// The resource display status table, first matching row wins.
 internal static class ResourceStatusRules
 {
     public static ResourceStatus Derive(IReadOnlyCollection<UnavailabilityKind> kindsCoveringNow, bool isRunningALot)

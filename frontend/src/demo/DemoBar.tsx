@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
+import type { DemoClockSpeed } from '../api/generated';
+import { exitDemoSession, resetDemoSession } from '../api/generated/endpoints.gen';
 import { problemOf } from '../api/problem';
 import { isCurrentUserQuery, isDemoStatusQuery, queryKeys } from '../api/queryKeys';
 import { forgetAntiforgeryToken } from '../api/request';
@@ -7,8 +9,7 @@ import { SIGN_IN_PATH, suppressDemoAutoStart } from '../auth/signInLocation';
 import { useCalendars } from '../calendar/calendarQueries';
 import { DISPLAY_LOCALE } from '../calendar/plantClock';
 import { ProblemSummary } from '../forms/ProblemSummary';
-import { exitDemoSession, resetDemoSession, type DemoClockSpeed } from './demoApi';
-import { useDemoClock } from './demoClockContext';
+import { useDemoClock, useDemoVirtualNowMs } from './demoClockContext';
 
 interface DemoBarProps {
   idleTimeoutMinutes: number;
@@ -33,6 +34,16 @@ function formatVirtualClock(ms: number, timeZone: string): string {
   }).format(new Date(ms));
 }
 
+function DemoClockReadout({ fallbackIso, timeZone }: { fallbackIso: string; timeZone: string }) {
+  const virtualNowMs = useDemoVirtualNowMs();
+  const displayMs = virtualNowMs ?? Date.parse(fallbackIso);
+  return (
+    <span className="demo-clock-time" data-testid="demo-clock-time">
+      {formatVirtualClock(displayMs, timeZone)}
+    </span>
+  );
+}
+
 /**
  * Compact bar shown at the top of the app shell while exploring a private in-memory demo sandbox,
  * including the virtual factory clock readout and speed controls.
@@ -44,7 +55,6 @@ export function DemoBar({ idleTimeoutMinutes }: DemoBarProps) {
   const timeZone = calendars.data?.[0]?.timeZone ?? 'UTC';
   const {
     clock,
-    virtualNowMs,
     interactionPaused,
     eventPaused,
     autoPilot,
@@ -96,11 +106,9 @@ export function DemoBar({ idleTimeoutMinutes }: DemoBarProps) {
           Private in-memory plant · Master data read-only · Idle reset {idleTimeoutMinutes}m
         </span>
       </div>
-      {clock !== null && virtualNowMs !== null ? (
+      {clock !== null ? (
         <div className="demo-clock" role="group" aria-label="Virtual factory clock">
-          <span className="demo-clock-time" data-testid="demo-clock-time">
-            {formatVirtualClock(virtualNowMs, timeZone)}
-          </span>
+          <DemoClockReadout fallbackIso={clock.virtualNow} timeZone={timeZone} />
           {eventPaused ? (
             <span className="demo-clock-paused-tag demo-clock-conflict-tag" role="status">
               Paused: conflict

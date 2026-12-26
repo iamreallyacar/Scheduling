@@ -531,6 +531,38 @@ describe('schedule page', () => {
     expect(within(form).getByLabelText('Machine')).toHaveValue(String(press2.id));
     expect(within(form).getByLabelText('Start')).toHaveValue('2026-11-16T08:00');
   });
+
+  it('AC_171 converts plant-local DST fall-back and spring-forward times to UTC when placing a lot', async () => {
+    const requests = stubPlannerApi(
+      () => [curingLot],
+      (request) => ({
+        status: 200,
+        body: {
+          placementId: 101,
+          lotId: curingLot.id,
+          resourceId: press2.id,
+          plannedStart: (request.body as { plannedStart: string }).plannedStart,
+          plannedEnd: '2026-10-25T04:30:00Z',
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/schedule');
+
+    // Fall-back ambiguous local time (2026-10-25 02:30 in Europe/Berlin) -> first occurrence 00:30Z.
+    await user.click(await screen.findByRole('button', { name: 'Place...' }));
+    const form = await screen.findByRole('form', { name: /^Place lot/ });
+    await user.selectOptions(await within(form).findByLabelText('Machine'), 'Press 2');
+    await user.type(within(form).getByLabelText('Start'), '2026-10-25T02:30');
+    await user.click(within(form).getByRole('button', { name: 'Save placement' }));
+
+    await waitFor(() => {
+      expect(sentBody(requests, 'PUT', `/api/v1/versions/live/lots/${String(curingLot.id)}/placement`)).toEqual({
+        resourceId: press2.id,
+        plannedStart: '2026-10-25T00:30:00.000Z',
+      });
+    });
+  });
 });
 
 const press1: ResourceViewResponse = { id: 6, name: 'Press 1', resourceType: curing, calendar: { id: 1, name: 'Plant default' }, isActive: true, status: 'Down' };

@@ -1,6 +1,6 @@
 namespace TireScheduler.Engine.Tests;
 
-// The plant of acceptance-criteria.md sections 1 and 4: zone Europe/Berlin, the plant default
+// The plant sections 1 and 4: zone Europe/Berlin, the plant default
 // calendar (Monday to Friday, three 8-hour shifts), Press 1 and Press 2 of type Curing and
 // Builder 1 of type Building, all active. Days are in the week of Monday 2026-11-16 (winter time).
 internal static class TestPlant

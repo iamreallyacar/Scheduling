@@ -2,7 +2,7 @@ using TireScheduler.PlantGenerator;
 
 namespace TireScheduler.Engine.Tests;
 
-// AC-127 over generated plants (DEC-56), some of whose lots are placed first, so a proposal meets
+// over generated plants, some of whose lots are placed first, so a proposal meets
 // placed lots of its own order as well as other orders' placements and downtime.
 public sealed class ScheduleOrderAsapPropertyTests
 {
@@ -59,7 +59,7 @@ public sealed class ScheduleOrderAsapPropertyTests
         Assert.True(proposedLots > 0, "No order got a proposal, so the property was not checked.");
     }
 
-    // What the plant loader does with --schedule (DEC-61), without the API.
+   // What the plant loader does with --schedule, without the API.
     [Theory]
     [MemberData(nameof(GeneratedPlants.Cases), MemberType = typeof(GeneratedPlants))]
     public void AC_205_orders_proposed_in_turn_from_the_start_of_the_horizon_make_a_schedule_without_conflicts(int seed, DateOnly startDate)

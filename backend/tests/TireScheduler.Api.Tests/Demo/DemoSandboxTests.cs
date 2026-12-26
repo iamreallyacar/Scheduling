@@ -1,14 +1,13 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using TireScheduler.Api.Demo;
 using TireScheduler.Api.Errors;
-using TireScheduler.Api.Modules.MasterData.Calendars;
-using TireScheduler.Api.Modules.Scheduling;
-using TireScheduler.Api.Queries.Dashboard;
 
 namespace TireScheduler.Api.Tests.Demo;
 
-public sealed class DemoSandboxTests
+public sealed class DemoSandboxTests(PostgresFixture postgres)
 {
     private sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
     {
@@ -19,105 +18,157 @@ public sealed class DemoSandboxTests
         public void Advance(TimeSpan delta) => _now += delta;
     }
 
-    private static (DemoSandboxStore Store, ManualTimeProvider Clock) CreateStore(int idleMinutes = 20, int maxSessions = 50)
-    {
-        ManualTimeProvider clock = new(new DateTimeOffset(2026, 12, 28, 8, 0, 0, TimeSpan.Zero));
-        ServiceCollection services = new();
-        IServiceScopeFactory scopeFactory = services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
-        IOptions<DemoOptions> demoOpts = Options.Create(new DemoOptions
-        {
-            Enabled = true,
-            IdleTimeoutMinutes = idleMinutes,
-            MaxSessions = maxSessions,
-            TimeZone = "UTC",
-        });
-        IOptions<PlantOptions> plantOpts = Options.Create(new PlantOptions { TimeZone = "UTC" });
-        DemoPlantTemplate template = new(scopeFactory, clock, demoOpts, plantOpts);
-        return (new DemoSandboxStore(template, clock, demoOpts), clock);
-    }
+    private SchedulerApiFactory CreateFactory(ManualTimeProvider clock, int idleMinutes = 20, int maxSessions = 50) =>
+        new(
+            postgres.NewDatabaseConnectionString(),
+            clock: clock,
+            plantTimeZone: "UTC",
+            demoEnabled: true,
+            replaceServices: services => services.Configure<DemoOptions>(opts =>
+            {
+                opts.IdleTimeoutMinutes = idleMinutes;
+                opts.MaxSessions = maxSessions;
+                opts.TimeZone = "UTC";
+            }));
 
     [Fact]
-    public void Idle_sandboxes_expire_after_configured_timeout()
+    public async Task Idle_sandboxes_expire_after_configured_timeout()
     {
-        (DemoSandboxStore store, ManualTimeProvider clock) = CreateStore(idleMinutes: 20);
-        DemoSandbox sandbox = store.GetOrCreate(null, out bool created);
-        Assert.True(created);
-        Assert.Equal(1, store.ActiveCount);
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        ManualTimeProvider clock = new(new DateTimeOffset(2026, 12, 28, 8, 0, 0, TimeSpan.Zero));
+        await using SchedulerApiFactory factory = CreateFactory(clock, idleMinutes: 20);
+        using HttpClient client = factory.NewCookieKeepingClient();
+
+        await StartDemoSessionAsync(client, ct);
 
         clock.Advance(TimeSpan.FromMinutes(19));
-        Assert.NotNull(store.TryGet(sandbox.Id));
+        JsonElement activeStatus = await client.GetFromJsonAsync<JsonElement>("/api/v1/demo/status", ct);
+        Assert.True(activeStatus.GetProperty("active").GetBoolean());
 
         clock.Advance(TimeSpan.FromMinutes(21));
-        Assert.Null(store.TryGet(sandbox.Id));
-        Assert.Equal(0, store.ActiveCount);
+        JsonElement expiredStatus = await client.GetFromJsonAsync<JsonElement>("/api/v1/demo/status", ct);
+        Assert.False(expiredStatus.GetProperty("active").GetBoolean());
     }
 
     [Fact]
-    public void Full_store_evicts_least_recently_used_sandbox()
+    public async Task Full_store_evicts_least_recently_used_sandbox()
     {
-        (DemoSandboxStore store, ManualTimeProvider clock) = CreateStore(idleMinutes: 60, maxSessions: 2);
-        DemoSandbox first = store.GetOrCreate(null, out _);
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        ManualTimeProvider clock = new(new DateTimeOffset(2026, 12, 28, 8, 0, 0, TimeSpan.Zero));
+        await using SchedulerApiFactory factory = CreateFactory(clock, idleMinutes: 60, maxSessions: 2);
+        using HttpClient first = factory.NewCookieKeepingClient();
+        using HttpClient second = factory.NewCookieKeepingClient();
+        using HttpClient third = factory.NewCookieKeepingClient();
+
+        await StartDemoSessionAsync(first, ct);
         clock.Advance(TimeSpan.FromMinutes(1));
-        DemoSandbox second = store.GetOrCreate(null, out _);
+        await StartDemoSessionAsync(second, ct);
 
         // Touch the first sandbox so the second becomes least recently used.
         clock.Advance(TimeSpan.FromMinutes(1));
-        Assert.NotNull(store.TryGet(first.Id));
+        JsonElement firstBefore = await first.GetFromJsonAsync<JsonElement>("/api/v1/demo/status", ct);
+        Assert.True(firstBefore.GetProperty("active").GetBoolean());
 
         clock.Advance(TimeSpan.FromMinutes(1));
-        DemoSandbox third = store.GetOrCreate(null, out _);
+        await StartDemoSessionAsync(third, ct);
 
-        Assert.Equal(2, store.ActiveCount);
-        Assert.NotNull(store.TryGet(first.Id));
-        Assert.Null(store.TryGet(second.Id));
-        Assert.NotNull(store.TryGet(third.Id));
+        Assert.True((await first.GetFromJsonAsync<JsonElement>("/api/v1/demo/status", ct)).GetProperty("active").GetBoolean());
+        Assert.False((await second.GetFromJsonAsync<JsonElement>("/api/v1/demo/status", ct)).GetProperty("active").GetBoolean());
+        Assert.True((await third.GetFromJsonAsync<JsonElement>("/api/v1/demo/status", ct)).GetProperty("active").GetBoolean());
     }
 
     [Fact]
-    public void Reset_restores_fresh_state_without_affecting_other_sandboxes()
+    public async Task Reset_restores_fresh_state_without_affecting_other_sandboxes()
     {
-        (DemoSandboxStore store, _) = CreateStore();
-        DemoSandbox alice = store.GetOrCreate(null, out _);
-        DemoSandbox bob = store.GetOrCreate(null, out _);
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        ManualTimeProvider clock = new(new DateTimeOffset(2026, 12, 28, 8, 0, 0, TimeSpan.Zero));
+        await using SchedulerApiFactory factory = CreateFactory(clock);
+        using HttpClient alice = factory.NewCookieKeepingClient();
+        using HttpClient bob = factory.NewCookieKeepingClient();
 
-        DemoSchedulingHandler.CreateVersion(alice.State, new CreateScheduleVersionRequest { Name = "Alice Draft" });
-        DemoSchedulingHandler.CreateVersion(bob.State, new CreateScheduleVersionRequest { Name = "Bob Draft" });
+        await StartDemoSessionAsync(alice, ct);
+        await StartDemoSessionAsync(bob, ct);
 
-        Assert.Contains(alice.State.Versions, v => v.Name == "Alice Draft");
-        Assert.Contains(bob.State.Versions, v => v.Name == "Bob Draft");
+        HttpResponseMessage aliceCreate = await SendWithCsrfAsync(alice, HttpMethod.Post, "/api/v1/versions", new { name = "Alice Draft" }, ct);
+        Assert.Equal(HttpStatusCode.Created, aliceCreate.StatusCode);
 
-        store.Reset(alice.Id, out _);
-        Assert.DoesNotContain(alice.State.Versions, v => v.Name == "Alice Draft");
-        Assert.Contains(bob.State.Versions, v => v.Name == "Bob Draft");
+        HttpResponseMessage bobCreate = await SendWithCsrfAsync(bob, HttpMethod.Post, "/api/v1/versions", new { name = "Bob Draft" }, ct);
+        Assert.Equal(HttpStatusCode.Created, bobCreate.StatusCode);
+
+        HttpResponseMessage reset = await SendWithCsrfAsync(alice, HttpMethod.Post, "/api/v1/demo/reset", null, ct);
+        Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+
+        JsonElement aliceVersions = await alice.GetFromJsonAsync<JsonElement>("/api/v1/versions", ct);
+        JsonElement bobVersions = await bob.GetFromJsonAsync<JsonElement>("/api/v1/versions", ct);
+        Assert.DoesNotContain(aliceVersions.EnumerateArray(), v => v.GetProperty("name").GetString() == "Alice Draft");
+        Assert.Contains(bobVersions.EnumerateArray(), v => v.GetProperty("name").GetString() == "Bob Draft");
     }
 
     [Fact]
-    public void Scenario_lifecycle_diff_and_publish_work_purely_in_memory()
+    public async Task Scenario_lifecycle_diff_and_publish_work_purely_in_memory()
     {
-        (DemoSandboxStore store, ManualTimeProvider clock) = CreateStore();
-        DemoSandbox sandbox = store.GetOrCreate(null, out _);
-        DateTimeOffset now = clock.GetUtcNow();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        ManualTimeProvider clock = new(new DateTimeOffset(2026, 12, 28, 8, 0, 0, TimeSpan.Zero));
+        await using SchedulerApiFactory factory = CreateFactory(clock);
+        using HttpClient client = factory.NewCookieKeepingClient();
 
-        ScheduleVersionResponse draft = DemoSchedulingHandler.CreateVersion(sandbox.State, new CreateScheduleVersionRequest { Name = "What-If" });
-        Assert.False(draft.IsLive);
-        Assert.True(draft.Actions.CanRename);
-        Assert.True(draft.Actions.CanDelete);
+        await StartDemoSessionAsync(client, ct);
 
-        ApiProblemException protectedDelete = Assert.Throws<ApiProblemException>(() => DemoSchedulingHandler.DeleteVersion(sandbox.State, DemoState.LiveVersionId));
-        Assert.Equal(ProblemCodes.LiveVersionProtected, protectedDelete.Code);
+        HttpResponseMessage createRes = await SendWithCsrfAsync(client, HttpMethod.Post, "/api/v1/versions", new { name = "What-If" }, ct);
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        JsonElement draft = await createRes.Content.ReadFromJsonAsync<JsonElement>(ct);
+        int draftId = draft.GetProperty("id").GetInt32();
+        Assert.False(draft.GetProperty("isLive").GetBoolean());
+        Assert.True(draft.GetProperty("actions").GetProperty("canRename").GetBoolean());
+        Assert.True(draft.GetProperty("actions").GetProperty("canDelete").GetBoolean());
 
-        ScenarioDiffResponse diff = DemoSchedulingHandler.GetDiff(sandbox.State, draft.Id, now);
-        Assert.True(diff.CanPublish);
-        Assert.Empty(diff.Deltas);
+        HttpResponseMessage deleteLiveRes = await SendWithCsrfAsync(client, HttpMethod.Delete, "/api/v1/versions/live", null, ct);
+        Assert.Equal(HttpStatusCode.Conflict, deleteLiveRes.StatusCode);
+        JsonElement problem = await deleteLiveRes.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal(ProblemCodes.LiveVersionProtected, problem.GetProperty("code").GetString());
 
-        PublishScheduleVersionResponse published = DemoSchedulingHandler.Publish(
-            sandbox.State,
-            draft.Id,
-            new PublishScheduleVersionRequest { LiveFingerprint = diff.LiveFingerprint, DeleteScenarioAfterPublish = true },
-            now);
-        Assert.True(published.ScenarioDeleted);
+        JsonElement diff = await client.GetFromJsonAsync<JsonElement>($"/api/v1/versions/{draftId}/diff", ct);
+        Assert.True(diff.GetProperty("canPublish").GetBoolean());
+        Assert.Equal(0, diff.GetProperty("deltas").GetArrayLength());
+        string fingerprint = diff.GetProperty("liveFingerprint").GetString()!;
 
-        DashboardResponse dashboard = DemoSchedulingHandler.GetDashboard(sandbox.State, "live", now);
-        Assert.True(dashboard.UnscheduledLotCount > 0);
+        HttpResponseMessage publishRes = await SendWithCsrfAsync(
+            client,
+            HttpMethod.Post,
+            $"/api/v1/versions/{draftId}/publish",
+            new { liveFingerprint = fingerprint, deleteScenarioAfterPublish = true },
+            ct);
+        Assert.Equal(HttpStatusCode.OK, publishRes.StatusCode);
+        JsonElement published = await publishRes.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.True(published.GetProperty("scenarioDeleted").GetBoolean());
+
+        JsonElement dashboard = await client.GetFromJsonAsync<JsonElement>("/api/v1/versions/live/dashboard", ct);
+        Assert.True(dashboard.GetProperty("unscheduledLotCount").GetInt32() > 0);
+    }
+
+    private static async Task StartDemoSessionAsync(HttpClient client, CancellationToken ct)
+    {
+        HttpResponseMessage res = await SendWithCsrfAsync(client, HttpMethod.Post, "/api/v1/demo/session", null, ct);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
+
+    private static async Task<HttpResponseMessage> SendWithCsrfAsync(
+        HttpClient client,
+        HttpMethod method,
+        string path,
+        object? body,
+        CancellationToken ct)
+    {
+        JsonElement csrf = await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/antiforgery-token", ct);
+        string header = csrf.GetProperty("headerName").GetString()!;
+        string token = csrf.GetProperty("token").GetString()!;
+        using HttpRequestMessage req = new(method, path);
+        req.Headers.Add(header, token);
+        if (body is not null)
+        {
+            req.Content = JsonContent.Create(body);
+        }
+
+        return await client.SendAsync(req, ct);
     }
 }

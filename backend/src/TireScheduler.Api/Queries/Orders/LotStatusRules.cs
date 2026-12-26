@@ -2,7 +2,7 @@ using TireScheduler.Api.Modules.Progress;
 
 namespace TireScheduler.Api.Queries.Orders;
 
-// The lot status table of domain-model.md section 6, first matching row wins. actuals is the lot's
+// The lot status table, first matching row wins. actuals is the lot's
 // progress, null before it has started.
 internal static class LotStatusRules
 {

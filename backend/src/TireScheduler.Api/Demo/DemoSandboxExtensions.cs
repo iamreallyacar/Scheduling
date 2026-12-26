@@ -1,6 +1,8 @@
-using Microsoft.AspNetCore.Antiforgery;
+using System.Globalization;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
+using TireScheduler.Api.Database;
 using TireScheduler.Api.Errors;
 using TireScheduler.Api.Security;
 
@@ -8,6 +10,18 @@ namespace TireScheduler.Api.Demo;
 
 public static class DemoSandboxExtensions
 {
+    private const string DemoAuthScheme = "DemoSandbox";
+
+    // Uses NameIdentifier + Role without ClaimTypes.Name so antiforgery tokens issued before or
+    // after starting a demo session stay valid while UserManager.GetUserAsync resolves Demo Planner.
+    private static readonly ClaimsPrincipal DemoPrincipal = new(
+        new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, DemoPlantTemplate.DemoUserId.ToString(CultureInfo.InvariantCulture)),
+                new Claim(ClaimTypes.Role, UserRole.Planner.ToString()),
+            ],
+            authenticationType: DemoAuthScheme));
+
     public static IServiceCollection AddDemoSandbox(this IServiceCollection services)
     {
         services.AddOptions<DemoOptions>()
@@ -16,17 +30,29 @@ public static class DemoSandboxExtensions
         services.AddSingleton<IValidateOptions<DemoOptions>, DemoOptionsValidator>();
         services.AddSingleton<DemoPlantTemplate>();
         services.AddSingleton<DemoSandboxStore>();
-        services.AddSingleton<DemoApiHandler>();
         return services;
     }
 
-    // Intercepts unauthenticated /api/v1/* requests when Demo:Enabled is true and a valid demo
-    // sandbox cookie is present. Authenticated users always bypass this and hit PostgreSQL.
+    private static bool IsRealAuthenticatedUser(HttpContext context) =>
+        context.User.Identity?.IsAuthenticated == true
+        && !string.Equals(context.User.Identity.AuthenticationType, DemoAuthScheme, StringComparison.Ordinal);
+
+    // Binds unauthenticated /api/v1/* requests with a valid demo cookie to the visitor's isolated
+    // in-memory SQLite database, synthetic Planner principal, and virtual clock, then lets the
+    // real ASP.NET Core authorization, antiforgery, validation, and module endpoints run unchanged.
     public static IApplicationBuilder UseDemoSandbox(this IApplicationBuilder app) =>
         app.Use(async (HttpContext context, RequestDelegate next) =>
         {
             DemoOptions options = context.RequestServices.GetRequiredService<IOptions<DemoOptions>>().Value;
-            if (!options.Enabled || context.User.Identity?.IsAuthenticated == true)
+            if (!options.Enabled || IsRealAuthenticatedUser(context))
+            {
+                await next(context);
+                return;
+            }
+
+            if (context.Request.Path.StartsWithSegments("/api/v1/health")
+                || context.Request.Path.StartsWithSegments("/api/v1/auth/sign-in")
+                || context.Request.Path.StartsWithSegments("/api/v1/auth/sign-out"))
             {
                 await next(context);
                 return;
@@ -46,47 +72,68 @@ public static class DemoSandboxExtensions
                 return;
             }
 
-            // State-changing demo requests still enforce antiforgery tokens just like live sessions.
-            if (!HttpMethods.IsGet(context.Request.Method)
-                && !HttpMethods.IsHead(context.Request.Method)
-                && !HttpMethods.IsOptions(context.Request.Method)
-                && !HttpMethods.IsTrace(context.Request.Method)
-                && !context.Request.Path.StartsWithSegments("/api/v1/demo")
-                && !context.Request.Path.StartsWithSegments("/api/v1/auth")
-                && !await context.RequestServices.GetRequiredService<IAntiforgery>().IsRequestValidAsync(context))
+            // Antiforgery token issuance and /api/v1/demo/* endpoints only need DemoPrincipal so
+            // CSRF tokens match operational endpoints; Demo endpoints manage their own locking.
+            if (context.Request.Path.StartsWithSegments("/api/v1/auth/antiforgery-token")
+                || context.Request.Path.StartsWithSegments("/api/v1/demo"))
             {
-                throw ApiProblemException.Rejected(
-                    StatusCodes.Status400BadRequest,
-                    ProblemCodes.AuthAntiforgery,
-                    "The request is missing its security token. Reload the page and try again.");
-            }
-
-            DemoApiHandler handler = context.RequestServices.GetRequiredService<DemoApiHandler>();
-            if (await handler.TryHandleAsync(context, sandbox))
-            {
+                context.User = DemoPrincipal;
+                await next(context);
                 return;
             }
 
-            await next(context);
+            TimeProvider realClock = context.RequestServices.GetRequiredService<TimeProvider>();
+            CancellationToken ct = context.RequestAborted;
+
+            await sandbox.Lock.WaitAsync(ct);
+            try
+            {
+                context.RequestServices.GetRequiredService<SchedulerDatabaseSession>().UseSqlite(sandbox.Connection);
+                context.User = DemoPrincipal;
+
+                DateTimeOffset realNow = realClock.GetUtcNow();
+                DateTimeOffset virtualNow = sandbox.Clock.Advance(realNow);
+
+                using IDisposable clockOverride = RequestTimeProvider.BeginOverride(virtualNow);
+                await DemoSimulation.AdvanceToAsync(context.RequestServices, virtualNow, ct);
+                await sandbox.EventDirector.AdvanceAsync(context.RequestServices, sandbox.Clock, virtualNow, realNow, ct);
+
+                await next(context);
+
+                if (!HttpMethods.IsGet(context.Request.Method)
+                    && !HttpMethods.IsHead(context.Request.Method)
+                    && !HttpMethods.IsOptions(context.Request.Method)
+                    && !HttpMethods.IsTrace(context.Request.Method)
+                    && context.Response.StatusCode < 400)
+                {
+                    await sandbox.EventDirector.ReconcileConflictsAsync(context.RequestServices, sandbox.Clock, ct);
+                }
+            }
+            finally
+            {
+                sandbox.Lock.Release();
+            }
         });
 
     public static void MapDemoEndpoints(this RouteGroupBuilder api)
     {
         RouteGroupBuilder demo = api.MapGroup("/demo").WithTags("Demo");
-        demo.MapGet("/status", GetStatus).WithName("GetDemoStatus").AllowAnonymous();
-        demo.MapPost("/session", StartSession).WithName("StartDemoSession").AllowAnonymous();
-        demo.MapPost("/reset", ResetSession).WithName("ResetDemoSession").AllowAnonymous();
+        demo.MapGet("/status", GetStatusAsync).WithName("GetDemoStatus").AllowAnonymous();
+        demo.MapPost("/session", StartSessionAsync).WithName("StartDemoSession").AllowAnonymous();
+        demo.MapPost("/reset", ResetSessionAsync).WithName("ResetDemoSession").AllowAnonymous();
         demo.MapPost("/exit", ExitSession).WithName("ExitDemoSession").AllowAnonymous();
-        demo.MapPut("/clock", UpdateClock).WithName("UpdateDemoClock").AllowAnonymous();
-        demo.MapPost("/conflicts/auto-reschedule", AutoRescheduleConflicts).WithName("AutoRescheduleDemoConflicts").AllowAnonymous();
-        demo.MapPost("/conflicts/fix-manually", FixConflictsManually).WithName("FixDemoConflictsManually").AllowAnonymous();
+        demo.MapPut("/clock", UpdateClockAsync).WithName("UpdateDemoClock").AllowAnonymous();
+        demo.MapPost("/conflicts/auto-reschedule", AutoRescheduleConflictsAsync).WithName("AutoRescheduleDemoConflicts").AllowAnonymous();
+        demo.MapPost("/conflicts/fix-manually", FixConflictsManuallyAsync).WithName("FixDemoConflictsManually").AllowAnonymous();
     }
 
-    private static Ok<DemoStatusResponse> GetStatus(
+    private static async Task<Ok<DemoStatusResponse>> GetStatusAsync(
         HttpContext httpContext,
         IOptions<DemoOptions> options,
         DemoSandboxStore store,
-        TimeProvider timeProvider)
+        IServiceScopeFactory scopeFactory,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
     {
         DemoOptions opts = options.Value;
         if (!opts.Enabled)
@@ -103,54 +150,60 @@ public static class DemoSandboxExtensions
         }
 
         httpContext.Request.Cookies.TryGetValue(DemoOptions.CookieName, out string? cookieId);
-        DemoSandbox? sandbox = httpContext.User.Identity?.IsAuthenticated == true ? null : store.TryGet(cookieId);
-        return TypedResults.Ok(BuildStatus(opts, store, sandbox, timeProvider.GetUtcNow()));
+        DemoSandbox? sandbox = IsRealAuthenticatedUser(httpContext) ? null : store.TryGet(cookieId);
+        return TypedResults.Ok(await BuildStatusAsync(opts, store, scopeFactory, sandbox, timeProvider.GetUtcNow(), cancellationToken));
     }
 
-    private static Ok<DemoStatusResponse> StartSession(
+    private static async Task<Ok<DemoStatusResponse>> StartSessionAsync(
         HttpContext httpContext,
         IOptions<DemoOptions> options,
         IOptions<CookieSecurityOptions> cookieSecurity,
         DemoSandboxStore store,
-        TimeProvider timeProvider)
+        IServiceScopeFactory scopeFactory,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
     {
         DemoOptions opts = options.Value;
-        if (!opts.Enabled || httpContext.User.Identity?.IsAuthenticated == true)
+        if (!opts.Enabled || IsRealAuthenticatedUser(httpContext))
         {
             throw ApiProblemException.NotFound("Demo mode is not enabled.");
         }
 
         httpContext.Request.Cookies.TryGetValue(DemoOptions.CookieName, out string? existingId);
-        DemoSandbox sandbox = store.GetOrCreate(existingId, out _);
+        DemoSandbox sandbox = await store.GetOrCreateAsync(existingId, cancellationToken);
         SetDemoCookie(httpContext, sandbox.Id, cookieSecurity.Value);
-        return TypedResults.Ok(BuildStatus(opts, store, sandbox, timeProvider.GetUtcNow()));
+        return TypedResults.Ok(await BuildStatusAsync(opts, store, scopeFactory, sandbox, timeProvider.GetUtcNow(), cancellationToken));
     }
 
-    private static Ok<DemoStatusResponse> ResetSession(
+    private static async Task<Ok<DemoStatusResponse>> ResetSessionAsync(
         HttpContext httpContext,
         IOptions<DemoOptions> options,
         IOptions<CookieSecurityOptions> cookieSecurity,
         DemoSandboxStore store,
-        TimeProvider timeProvider)
+        IServiceScopeFactory scopeFactory,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
     {
         DemoOptions opts = options.Value;
-        if (!opts.Enabled || httpContext.User.Identity?.IsAuthenticated == true)
+        if (!opts.Enabled || IsRealAuthenticatedUser(httpContext))
         {
             throw ApiProblemException.NotFound("Demo mode is not enabled.");
         }
 
         httpContext.Request.Cookies.TryGetValue(DemoOptions.CookieName, out string? existingId);
-        DemoSandbox sandbox = store.Reset(existingId, out _);
+        DemoSandbox sandbox = await store.ResetAsync(existingId, cancellationToken);
         SetDemoCookie(httpContext, sandbox.Id, cookieSecurity.Value);
-        return TypedResults.Ok(BuildStatus(opts, store, sandbox, timeProvider.GetUtcNow()));
+        return TypedResults.Ok(await BuildStatusAsync(opts, store, scopeFactory, sandbox, timeProvider.GetUtcNow(), cancellationToken));
     }
 
-    private static Ok<DemoStatusResponse> UpdateClock(
+    private static async Task<Ok<DemoStatusResponse>> UpdateClockAsync(
         HttpContext httpContext,
         UpdateDemoClockRequest request,
         IOptions<DemoOptions> options,
         DemoSandboxStore store,
-        TimeProvider timeProvider)
+        IServiceScopeFactory scopeFactory,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
     {
         DemoOptions opts = options.Value;
         if (!opts.Enabled)
@@ -158,7 +211,7 @@ public static class DemoSandboxExtensions
             throw ApiProblemException.NotFound("Demo mode is not enabled.");
         }
 
-        if (httpContext.User.Identity?.IsAuthenticated == true)
+        if (IsRealAuthenticatedUser(httpContext))
         {
             throw ApiProblemException.NotFound("No active demo sandbox.");
         }
@@ -171,32 +224,39 @@ public static class DemoSandboxExtensions
         }
 
         DateTimeOffset realNow = timeProvider.GetUtcNow();
-        lock (sandbox.SyncRoot)
+        await sandbox.Lock.WaitAsync(cancellationToken);
+        try
         {
-            DemoState state = sandbox.State;
-            // Advance & anchor the clock BEFORE clearing EventPaused so paused wall-clock time
-            // is never multiplied by EffectiveMultiplier when toggling Auto-pilot on.
-            DateTimeOffset virtualNow = state.Clock.Update(realNow, request.Speed, request.InteractionPaused);
+            DateTimeOffset virtualNow = sandbox.Clock.Update(realNow, request.Speed, request.InteractionPaused);
             if (request.AutoPilot is { } autoPilot)
             {
-                state.EventDirector.ClearEventPauseOnAutoPilotToggle(state, autoPilot, realNow);
+                sandbox.EventDirector.ClearEventPauseOnAutoPilotToggle(sandbox.Clock, autoPilot, realNow);
             }
 
-            DemoSimulation.AdvanceTo(state, virtualNow);
-            state.EventDirector.Advance(state, virtualNow, realNow);
+            await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<SchedulerDatabaseSession>().UseSqlite(sandbox.Connection);
+            using IDisposable clockOverride = RequestTimeProvider.BeginOverride(virtualNow);
+            await DemoSimulation.AdvanceToAsync(scope.ServiceProvider, virtualNow, cancellationToken);
+            await sandbox.EventDirector.AdvanceAsync(scope.ServiceProvider, sandbox.Clock, virtualNow, realNow, cancellationToken);
+        }
+        finally
+        {
+            sandbox.Lock.Release();
         }
 
-        return TypedResults.Ok(BuildStatus(opts, store, sandbox, realNow));
+        return TypedResults.Ok(await BuildStatusAsync(opts, store, scopeFactory, sandbox, realNow, cancellationToken));
     }
 
-    private static Ok<DemoStatusResponse> AutoRescheduleConflicts(
+    private static async Task<Ok<DemoStatusResponse>> AutoRescheduleConflictsAsync(
         HttpContext httpContext,
         IOptions<DemoOptions> options,
         DemoSandboxStore store,
-        TimeProvider timeProvider)
+        IServiceScopeFactory scopeFactory,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
     {
         DemoOptions opts = options.Value;
-        if (!opts.Enabled || httpContext.User.Identity?.IsAuthenticated == true)
+        if (!opts.Enabled || IsRealAuthenticatedUser(httpContext))
         {
             throw ApiProblemException.NotFound("No active demo sandbox.");
         }
@@ -209,24 +269,35 @@ public static class DemoSandboxExtensions
         }
 
         DateTimeOffset realNow = timeProvider.GetUtcNow();
-        lock (sandbox.SyncRoot)
+        await sandbox.Lock.WaitAsync(cancellationToken);
+        try
         {
-            DemoState state = sandbox.State;
-            DateTimeOffset virtualNow = state.AdvanceClock(realNow);
-            state.EventDirector.AutoReschedule(state, virtualNow, resumeClock: true);
+            DateTimeOffset virtualNow = sandbox.Clock.Advance(realNow);
+            await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<SchedulerDatabaseSession>().UseSqlite(sandbox.Connection);
+            using IDisposable clockOverride = RequestTimeProvider.BeginOverride(virtualNow);
+            await DemoSimulation.AdvanceToAsync(scope.ServiceProvider, virtualNow, cancellationToken);
+            await sandbox.EventDirector.AdvanceAsync(scope.ServiceProvider, sandbox.Clock, virtualNow, realNow, cancellationToken);
+            await sandbox.EventDirector.AutoRescheduleAsync(scope.ServiceProvider, sandbox.Clock, virtualNow, resumeClock: true, cancellationToken);
+        }
+        finally
+        {
+            sandbox.Lock.Release();
         }
 
-        return TypedResults.Ok(BuildStatus(opts, store, sandbox, realNow));
+        return TypedResults.Ok(await BuildStatusAsync(opts, store, scopeFactory, sandbox, realNow, cancellationToken));
     }
 
-    private static Ok<DemoStatusResponse> FixConflictsManually(
+    private static async Task<Ok<DemoStatusResponse>> FixConflictsManuallyAsync(
         HttpContext httpContext,
         IOptions<DemoOptions> options,
         DemoSandboxStore store,
-        TimeProvider timeProvider)
+        IServiceScopeFactory scopeFactory,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
     {
         DemoOptions opts = options.Value;
-        if (!opts.Enabled || httpContext.User.Identity?.IsAuthenticated == true)
+        if (!opts.Enabled || IsRealAuthenticatedUser(httpContext))
         {
             throw ApiProblemException.NotFound("No active demo sandbox.");
         }
@@ -239,13 +310,17 @@ public static class DemoSandboxExtensions
         }
 
         DateTimeOffset realNow = timeProvider.GetUtcNow();
-        lock (sandbox.SyncRoot)
+        await sandbox.Lock.WaitAsync(cancellationToken);
+        try
         {
-            DemoState state = sandbox.State;
-            state.EventDirector.DismissForManualFix(state);
+            sandbox.EventDirector.DismissForManualFix(sandbox.Clock);
+        }
+        finally
+        {
+            sandbox.Lock.Release();
         }
 
-        return TypedResults.Ok(BuildStatus(opts, store, sandbox, realNow));
+        return TypedResults.Ok(await BuildStatusAsync(opts, store, scopeFactory, sandbox, realNow, cancellationToken));
     }
 
     private static NoContent ExitSession(
@@ -259,27 +334,43 @@ public static class DemoSandboxExtensions
         return TypedResults.NoContent();
     }
 
-    private static DemoStatusResponse BuildStatus(DemoOptions opts, DemoSandboxStore store, DemoSandbox? sandbox, DateTimeOffset realNow)
+    private static async Task<DemoStatusResponse> BuildStatusAsync(
+        DemoOptions opts,
+        DemoSandboxStore store,
+        IServiceScopeFactory scopeFactory,
+        DemoSandbox? sandbox,
+        DateTimeOffset realNow,
+        CancellationToken cancellationToken)
     {
         DemoClockResponse? clock = null;
         DemoEventsResponse? demoEvents = null;
         if (sandbox is not null)
         {
-            lock (sandbox.SyncRoot)
+            await sandbox.Lock.WaitAsync(cancellationToken);
+            try
             {
-                DemoState state = sandbox.State;
-                DateTimeOffset virtualNow = state.AdvanceClock(realNow);
+                DateTimeOffset virtualNow = sandbox.Clock.Advance(realNow);
+                await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+                scope.ServiceProvider.GetRequiredService<SchedulerDatabaseSession>().UseSqlite(sandbox.Connection);
+                using IDisposable clockOverride = RequestTimeProvider.BeginOverride(virtualNow);
+                await DemoSimulation.AdvanceToAsync(scope.ServiceProvider, virtualNow, cancellationToken);
+                await sandbox.EventDirector.AdvanceAsync(scope.ServiceProvider, sandbox.Clock, virtualNow, realNow, cancellationToken);
+
                 clock = new DemoClockResponse
                 {
                     VirtualNow = virtualNow,
-                    Speed = state.Clock.Speed,
-                    SpeedMultiplier = state.Clock.EffectiveMultiplier,
-                    InteractionPaused = state.Clock.InteractionPaused,
-                    EventPaused = state.Clock.EventPaused,
-                    IsRunning = state.Clock.IsRunning,
+                    Speed = sandbox.Clock.Speed,
+                    SpeedMultiplier = sandbox.Clock.EffectiveMultiplier,
+                    InteractionPaused = sandbox.Clock.InteractionPaused,
+                    EventPaused = sandbox.Clock.EventPaused,
+                    IsRunning = sandbox.Clock.IsRunning,
                     ServerTime = realNow.ToUniversalTime(),
                 };
-                demoEvents = state.EventDirector.ToResponse();
+                demoEvents = sandbox.EventDirector.ToResponse();
+            }
+            finally
+            {
+                sandbox.Lock.Release();
             }
         }
 

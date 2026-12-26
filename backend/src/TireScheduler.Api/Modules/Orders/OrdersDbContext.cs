@@ -61,5 +61,6 @@ internal sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options)
                 "CK_OperationDependencies_LagAndOperations",
                 "\"MinLagMinutes\" >= 0 AND \"PredecessorOperationId\" <> \"SuccessorOperationId\""));
         });
+        this.ApplySqliteConventionsIfNeeded(modelBuilder);
     }
 }

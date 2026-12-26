@@ -2,7 +2,7 @@ using static TireScheduler.Engine.Tests.TestPlant;
 
 namespace TireScheduler.Engine.Tests;
 
-// F-SCH-16 at engine level (acceptance-criteria.md section 5, "ScheduleOrderAsap"). A lot's
+// at engine level ("ScheduleOrderAsap"). A lot's
 // operation is numbered as the lot plus 200 unless the test gives one operation several lots.
 public sealed class ScheduleOrderAsapTests
 {

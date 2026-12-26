@@ -6,7 +6,7 @@ using static TireScheduler.Api.Tests.TestData.MasterDataTestData;
 
 namespace TireScheduler.Api.Tests.MasterData;
 
-// F-MD-2 through the API. The parts of AC-20, AC-32 and AC-33 that need orders or a routing are
+// through the API. The parts of and that need orders or a routing are
 // tested by the tasks that add them (M2-1, M2-3).
 public sealed class ProductRegisterTests(SchedulerApiFixture api) : IClassFixture<SchedulerApiFixture>
 {

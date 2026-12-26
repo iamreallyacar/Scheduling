@@ -9,11 +9,11 @@ using TireScheduler.Api.Security;
 
 namespace TireScheduler.Api.Tests.Auth;
 
-// F-AUTH-2 over the full list of endpoints, so a new endpoint is covered without a new test.
+// over the full list of endpoints, so a new endpoint is covered without a new test.
 // Which policy an endpoint must carry is checked by the tests of that endpoint's feature.
 public sealed class RolePolicyTests(SchedulerApiFixture api) : IClassFixture<SchedulerApiFixture>
 {
-    // ARCHITECTURE.md section "Access rules".
+   //
     private static readonly Dictionary<string, UserRole[]> RolesAllowedByPolicy = new()
     {
         [AccessPolicies.Read] = [UserRole.Viewer, UserRole.Planner, UserRole.Admin],

@@ -7,7 +7,7 @@ using static TireScheduler.Api.Tests.TestData.SchedulingTestData;
 
 namespace TireScheduler.Api.Tests.Queries;
 
-// F-MNT-2 through the machine reads of Queries (DEC-39), on a fixed clock. Running, which needs
+// through the machine reads of Queries, on a fixed clock. Running, which needs
 // lot progress, is in Progress/LotProgressTests.cs.
 public sealed class MachineStatusTests : IAsyncDisposable
 {

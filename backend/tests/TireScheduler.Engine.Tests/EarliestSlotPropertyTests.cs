@@ -2,7 +2,7 @@ using TireScheduler.PlantGenerator;
 
 namespace TireScheduler.Engine.Tests;
 
-// AC-115 and AC-116 over generated plants (DEC-32), some of whose lots are placed first.
+// and over generated plants, some of whose lots are placed first.
 public sealed class EarliestSlotPropertyTests
 {
     private const string Berlin = GeneratedPlants.Berlin;

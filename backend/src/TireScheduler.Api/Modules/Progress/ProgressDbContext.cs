@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TireScheduler.Api.Database;
 
 namespace TireScheduler.Api.Modules.Progress;
 
@@ -20,5 +21,6 @@ internal sealed class ProgressDbContext(DbContextOptions<ProgressDbContext> opti
             progress.ToTable("LotProgress", table =>
                 table.HasCheckConstraint("CK_LotProgress_EndAfterStart", "\"ActualEnd\" IS NULL OR \"ActualEnd\" > \"ActualStart\""));
         });
+        this.ApplySqliteConventionsIfNeeded(modelBuilder);
     }
 }

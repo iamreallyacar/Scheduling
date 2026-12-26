@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useCalendars } from '../calendar/calendarQueries';
 import { DISPLAY_LOCALE } from '../calendar/plantClock';
-import type { DemoFactoryEventType } from './demoApi';
+import type { DemoFactoryEventType } from '../api/generated';
 import { useDemoClock } from './demoClockContext';
 
 function formatEventTime(iso: string, timeZone: string): string {
@@ -161,18 +161,18 @@ export function DemoFactoryFeed() {
                     <div className="demo-feed-item-title">{ev.title}</div>
                     <p className="demo-feed-item-msg">{ev.message}</p>
                     <div className="demo-feed-item-links">
-                      {ev.orderId !== null ? (
+                      {ev.orderId !== null && ev.orderId !== undefined ? (
                         <Link to={`/orders/${String(ev.orderId)}`}>View {ev.orderNo ?? 'order'}</Link>
                       ) : null}
-                      {ev.resourceId !== null ? (
+                      {ev.resourceId !== null && ev.resourceId !== undefined ? (
                         <Link to={`/machines/${String(ev.resourceId)}`}>View {ev.resourceName ?? 'machine'}</Link>
                       ) : null}
-                      {ev.lotId !== null ? (
+                      {ev.lotId !== null && ev.lotId !== undefined ? (
                         <button
                           type="button"
                           className="demo-feed-link-btn"
                           onClick={() => {
-                            if (ev.lotId !== null) {
+                            if (ev.lotId !== null && ev.lotId !== undefined) {
                               focusLotOnSchedule(ev.lotId);
                             }
                           }}

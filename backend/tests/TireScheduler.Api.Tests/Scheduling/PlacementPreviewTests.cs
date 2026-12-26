@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using TireScheduler.Api.Security;
-using TireScheduler.Api.Tests.Fakes;
 using TireScheduler.Api.Tests.TestData;
 using static TireScheduler.Api.Tests.TestData.MasterDataTestData;
 using static TireScheduler.Api.Tests.TestData.OrderTestData;
@@ -13,11 +12,10 @@ namespace TireScheduler.Api.Tests.Scheduling;
 
 public sealed class PlacementPreviewTests : IAsyncDisposable
 {
-    private readonly FakeLotActivity lotActivity = new();
     private readonly SchedulerApiFixture api;
 
     public PlacementPreviewTests(PostgresFixture postgres) =>
-        api = SchedulerApiFixture.ForEachTest(postgres, replaceServices: lotActivity.ReplaceProgressIn);
+        api = SchedulerApiFixture.ForEachTest(postgres);
 
     public ValueTask DisposeAsync() => api.DisposeAsync();
 

@@ -5,7 +5,7 @@ namespace TireScheduler.Api.Tests;
 
 internal static class ProblemAssert
 {
-    // "Rejected" in acceptance-criteria.md section 1: problem details with the given status and code.
+   // "Rejected": problem details with the given status and code.
     public static async Task<JsonElement> HasProblemAsync(HttpResponseMessage response, HttpStatusCode expectedStatus, string expectedCode)
     {
         string body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);

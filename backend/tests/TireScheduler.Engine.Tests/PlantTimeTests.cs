@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace TireScheduler.Engine.Tests;
 
-// A due date ends at the first instant of the next plant-local day (DEC-22, A27).
+// A due date ends at the first instant of the next plant-local day.
 public sealed class PlantTimeTests
 {
     [Fact]

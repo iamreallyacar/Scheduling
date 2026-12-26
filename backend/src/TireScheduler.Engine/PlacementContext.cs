@@ -1,6 +1,6 @@
 namespace TireScheduler.Engine;
 
-// Rules R1 to R4, R6 and R8 of domain-model.md section 5 over one indexed schedule version.
+// Rules R1 to R4, R6 and R8 over one indexed schedule version.
 // Violations come in rule order, so the first is the one the API names in `rule` and `conflict`
 //. Built once, it checks any number of requests, as the earliest-slot search does per
 // candidate; it holds no state between calls, so a check never counts an earlier request as placed.

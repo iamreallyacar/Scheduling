@@ -2,7 +2,7 @@ using System.Reflection;
 
 namespace TireScheduler.Architecture.Tests;
 
-// The engine is a pure library (ARCHITECTURE.md section "Engine rules"): no API, module, database or web references.
+// The engine is a pure library: no API, module, database or web references.
 public sealed class EngineIndependenceTests
 {
     private static readonly string[] ForbiddenAssemblyPrefixes =

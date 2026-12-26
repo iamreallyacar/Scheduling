@@ -1,6 +1,6 @@
 namespace TireScheduler.Engine.Tests;
 
-// The late flag of domain-model.md section 6, in the plant time zone of acceptance-criteria.md section 1.
+// The late flag, in the plant time zone.
 public sealed class OrderLatenessTests
 {
     private const string Berlin = "Europe/Berlin";
